@@ -3,7 +3,7 @@ import axios from "axios";
 
 // Where the API lives.
 //  - Not set (default): same address as the website ("/api"). Works for the one-server setup,
-//    for `npm start` (package.json "proxy"), for Docker, and through tunnels like ngrok.
+//    for `npm start` (package.json "proxy"), and through tunnels like ngrok.
 //  - REACT_APP_BACKEND_URL=https://api.example.com : only when the API is hosted separately.
 const BACKEND = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/+$/, "");
 export const API = `${BACKEND}/api`;

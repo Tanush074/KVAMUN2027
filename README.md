@@ -4,19 +4,11 @@ React website + FastAPI backend + MongoDB. Delegates register, pay by UPI (QR), 
 payment and allots a portfolio, and the delegate gets emails. Pages: `/` landing + registration,
 `/kva` KVA students, `/matrix` live portfolio matrix, `/status` delegate status, `/admin` admin panel.
 
-## Fastest way to run it (everyone on the team): Docker
-```
-docker compose up --build
-```
-Open http://localhost:8000 — admin at http://localhost:8000/admin (key `test-admin-key-change-me-123`,
-KVA code `KVATEST`, unless you set your own in `docker.env`, see `docker.env.example`).
-It uses its own throw-away database and **sends no emails**, so it can never touch real registrations.
-
-## Run without Docker
+## Run it locally
 Needs Python 3.12, Node 20+, and MongoDB (local `mongod`, or a free Atlas cluster).
 ```
 cd backend && pip install -r requirements.txt
-cp .env.example .env            # then fill it in (Windows: copy)
+cp .env.example .env            # then fill it in (Windows: Copy-Item .env.example .env)
 cd ../frontend && npm install && npm run build
 cd ../backend && uvicorn server:app --port 8000      # site + API at http://localhost:8000
 ```
