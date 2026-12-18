@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#000000" />
+        <meta name="description" content="KVAMUN 2027 — Model United Nations" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet" />
+        <title>KVAMUN 2027 — Model United Nations</title>
+        <style>
+          @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+          }
+          @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+          }
+          .kv-fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+          }
+          .kv-fade-up {
+            animation: fadeUp 0.6s ease-out forwards;
+          }
+          .kv-lift:hover {
+            transform: translateY(-3px);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+          }
+          .kv-stagger-1 { animation-delay: 0.1s; }
+          .kv-stagger-2 { animation-delay: 0.2s; }
+          .kv-stagger-3 { animation-delay: 0.3s; }
+          .kv-stagger-4 { animation-delay: 0.4s; }
+        </style>
+    </head>
+    <body>
+        <noscript>You need to enable JavaScript to run this app.</noscript>
+        <div id="root"></div>
+    </body>
+</html>

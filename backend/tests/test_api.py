@@ -1,0 +1,370 @@
+import asyncio
+
+import pytest
+
+import server
+from conftest import ADMIN, reg_payload
+
+pytestmark = pytest.mark.asyncio
+
+
+# ---------- public config ----------
+async def test_config_reflects_env(client):
+    r = (await client.get("/api/config")).json()
+    assert r["base_fee"] == 1000 and r["kva_fee"] == 600
+    assert r["upi_id"] == "test@upi" and r["upi_payee_name"] == "Test Payee"
+    for key in ("whatsapp_number", "contact_email", "event_dates", "event_venue", "fee_label"):
+        assert r[key]
+
+
+async def test_health(client):
+    assert (await client.get("/api/health")).json() == {"ok": True}
+
+
+# ---------- registration ----------
+async def test_register_ok_and_email_sent(client, sent_emails):
+    r = await client.post("/api/registrations", json=reg_payload(1))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["fee_due"] == 1000 and body["pay_amount"] == "1000.01"
+    assert body["payment_status"] == "unpaid"
+    await asyncio.sleep(0.05)
+    assert len(sent_emails) == 1 and sent_emails[0]["to"] == "delegate1@example.com"
+    assert "Registration received" in sent_emails[0]["subject"]
+
+
+async def test_terms_required(client):
+    r = await client.post("/api/registrations", json=reg_payload(1, agreed_to_terms=False))
+    assert r.status_code == 400
+
+
+async def test_duplicate_email_or_phone_rejected(client):
+    assert (await client.post("/api/registrations", json=reg_payload(1))).status_code == 200
+    same_email = reg_payload(2, email="DELEGATE1@example.com")
+    assert (await client.post("/api/registrations", json=same_email)).status_code == 409
+    same_phone = reg_payload(3, phone="9000000001")
+    assert (await client.post("/api/registrations", json=same_phone)).status_code == 409
+
+
+async def test_unknown_committee_rejected(client):
+    r = await client.post("/api/registrations", json=reg_payload(1, committee_preference="Made Up Committee"))
+    assert r.status_code == 400
+
+
+async def test_backup_committee_rules(client):
+    r = await client.post("/api/registrations", json=reg_payload(1, committee_preference_2="IPL Auction"))
+    assert r.status_code == 400  # backup portfolio missing
+    r = await client.post("/api/registrations", json=reg_payload(
+        2, committee_preference_2="Lok Sabha", portfolio_preference_2="Amit Shah"))
+    assert r.status_code == 400  # same as first committee
+
+
+async def test_unique_paise_per_registration(client):
+    amounts = []
+    for n in range(1, 6):
+        amounts.append((await client.post("/api/registrations", json=reg_payload(n))).json()["pay_amount"])
+    assert len(set(amounts)) == 5
+
+
+async def test_paise_freed_after_verification(client):
+    first = (await client.post("/api/registrations", json=reg_payload(1))).json()
+    await client.post(f"/api/admin/payments/{first['id']}/verify", json={}, headers=ADMIN)
+    second = (await client.post("/api/registrations", json=reg_payload(2))).json()
+    assert second["pay_amount"] == first["pay_amount"]  # reusable once the first is verified
+
+
+async def test_waitlist_when_single_slot_already_requested(client):
+    a = (await client.post("/api/registrations", json=reg_payload(1))).json()
+    b = (await client.post("/api/registrations", json=reg_payload(2))).json()
+    assert a["waitlist"] is False and b["waitlist"] is True
+
+
+# ---------- KVA + discount ----------
+async def test_kva_requires_valid_code(client):
+    bad = await client.post("/api/registrations", json=reg_payload(1, is_kva=True, kva_access="nope"))
+    assert bad.status_code == 403
+    missing = await client.post("/api/registrations", json=reg_payload(1, is_kva=True))
+    assert missing.status_code == 403
+    ok = await client.post("/api/registrations", json=reg_payload(1, is_kva=True, kva_access="KVA-SECRET"))
+    assert ok.status_code == 200 and ok.json()["fee_due"] == 600
+
+
+async def test_kva_code_unset_never_matches(client, monkeypatch):
+    monkeypatch.setattr(server, "KVA_ACCESS_CODE", "")
+    r = await client.post("/api/registrations", json=reg_payload(1, is_kva=True, kva_access=""))
+    assert r.status_code == 403
+    assert (await client.get("/api/kva/verify", params={"code": "xx"})).json() == {"valid": False}
+
+
+async def test_kva_verify(client):
+    assert (await client.get("/api/kva/verify", params={"code": "kva-secret"})).json() == {"valid": True}
+    assert (await client.get("/api/kva/verify", params={"code": "wrong"})).json() == {"valid": False}
+
+
+async def test_discount_code_applies(client):
+    v = (await client.get("/api/discount-codes/validate", params={"code": "kva100"})).json()
+    assert v["valid"] and v["fee_due"] == 900
+    r = await client.post("/api/registrations", json=reg_payload(1, discount_code="kva100"))
+    assert r.json()["fee_due"] == 900 and r.json()["discount_applied"] == 100
+    bad = await client.post("/api/registrations", json=reg_payload(2, discount_code="NOPE123"))
+    assert bad.status_code == 400
+
+
+# ---------- payment flow ----------
+async def _register(client, n=1, **over):
+    return (await client.post("/api/registrations", json=reg_payload(n, **over))).json()
+
+
+async def test_payment_submit_verify_allot_flow(client, sent_emails):
+    reg = await _register(client)
+    rid = reg["id"]
+    assert (await client.post(f"/api/registrations/{rid}/payment", json={"utr": "12345"})).status_code == 422
+    r = await client.post(f"/api/registrations/{rid}/payment", json={"utr": "123456789012"})
+    assert r.status_code == 200
+
+    # cannot allot before verification
+    allot = {"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}
+    assert (await client.post(f"/api/admin/allotment/{rid}", json=allot, headers=ADMIN)).status_code == 400
+
+    assert (await client.post(f"/api/admin/payments/{rid}/verify", json={}, headers=ADMIN)).status_code == 200
+    assert (await client.post(f"/api/admin/payments/{rid}/verify", json={}, headers=ADMIN)).status_code == 400
+    a = await client.post(f"/api/admin/allotment/{rid}", json=allot, headers=ADMIN)
+    assert a.status_code == 200 and a.json()["fully_registered"] is True
+
+    await asyncio.sleep(0.05)
+    subjects = [m["subject"] for m in sent_emails]
+    assert any("Registration received" in s for s in subjects)
+    assert any("Registration confirmed" in s for s in subjects)
+
+    status = await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})
+    assert status.status_code == 200
+    body = status.json()
+    assert body["fully_registered"] and body["allotted_portfolio"] == "Rahul Gandhi"
+
+
+async def test_duplicate_utr_rejected(client):
+    a, b = await _register(client, 1), await _register(client, 2)
+    assert (await client.post(f"/api/registrations/{a['id']}/payment", json={"utr": "123456789012"})).status_code == 200
+    r = await client.post(f"/api/registrations/{b['id']}/payment", json={"utr": "123456789012"})
+    assert r.status_code == 409
+
+
+async def test_screenshot_url_must_be_https(client):
+    reg = await _register(client)
+    for bad in ("javascript:alert(1)", "http://x.com/a.png", "ftp://x/a.png"):
+        r = await client.post(f"/api/registrations/{reg['id']}/payment",
+                              json={"utr": "123456789012", "screenshot_url": bad})
+        assert r.status_code == 422, bad
+    ok = await client.post(f"/api/registrations/{reg['id']}/payment",
+                           json={"utr": "123456789012", "screenshot_url": "https://res.cloudinary.com/x/y.png"})
+    assert ok.status_code == 200
+
+
+async def test_reject_sends_email_frees_allotment_and_allows_resubmit(client, sent_emails):
+    reg = await _register(client)
+    rid = reg["id"]
+    await client.post(f"/api/registrations/{rid}/payment", json={"utr": "123456789012"})
+    await client.post(f"/api/admin/payments/{rid}/verify", json={}, headers=ADMIN)
+    await client.post(f"/api/admin/allotment/{rid}", json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}, headers=ADMIN)
+    r = await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "UTR not found"}, headers=ADMIN)
+    assert r.status_code == 200
+    await asyncio.sleep(0.05)
+    rejected = [m for m in sent_emails if "could not be verified" in m["subject"]]
+    assert rejected and "UTR not found" in rejected[0]["html"]
+    s = (await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})).json()
+    assert s["allotment_status"] == "none" and s["payment_status"] == "rejected"
+    again = await client.post(f"/api/registrations/{rid}/payment", json={"utr": "999999999999"})
+    assert again.status_code == 200
+    s = (await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})).json()
+    assert s["payment_status"] == "pending_verification" and s["reject_reason"] is None
+
+
+# ---------- allotment capacity ----------
+async def test_single_slot_cannot_be_double_allotted(client):
+    a, b = await _register(client, 1), await _register(client, 2)
+    for r in (a, b):
+        await client.post(f"/api/admin/payments/{r['id']}/verify", json={}, headers=ADMIN)
+    allot = {"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}
+    assert (await client.post(f"/api/admin/allotment/{a['id']}", json=allot, headers=ADMIN)).status_code == 200
+    second = await client.post(f"/api/admin/allotment/{b['id']}", json=allot, headers=ADMIN)
+    assert second.status_code == 400 and "No slots" in second.json()["detail"]
+
+
+async def test_multi_slot_portfolio_fills_then_blocks(client):
+    ids = []
+    for n in range(1, 12):
+        r = await _register(client, n, committee_preference="International Press",
+                            portfolio_preference="Videography", portfolio_preference_alt="Photography")
+        await client.post(f"/api/admin/payments/{r['id']}/verify", json={}, headers=ADMIN)
+        ids.append(r["id"])
+    allot = {"committee": "International Press", "portfolio": "Videography"}  # 10 slots
+    codes = [(await client.post(f"/api/admin/allotment/{i}", json=allot, headers=ADMIN)).status_code for i in ids]
+    assert codes[:10] == [200] * 10 and codes[10] == 400
+
+
+async def test_revoke_frees_slot(client):
+    a, b = await _register(client, 1), await _register(client, 2)
+    for r in (a, b):
+        await client.post(f"/api/admin/payments/{r['id']}/verify", json={}, headers=ADMIN)
+    allot = {"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}
+    await client.post(f"/api/admin/allotment/{a['id']}", json=allot, headers=ADMIN)
+    assert (await client.delete(f"/api/admin/allotment/{a['id']}", headers=ADMIN)).status_code == 200
+    assert (await client.post(f"/api/admin/allotment/{b['id']}", json=allot, headers=ADMIN)).status_code == 200
+
+
+# ---------- admin security ----------
+ADMIN_GETS = ["/api/registrations", "/api/campus-ambassadors", "/api/admin/payments", "/api/admin/portfolios",
+              "/api/admin/allotment/stats", "/api/admin/allotment/queue", "/api/admin/email-log",
+              "/api/admin/registrations.csv", "/api/admin/discount-codes"]
+
+
+@pytest.mark.parametrize("path", ADMIN_GETS)
+async def test_admin_endpoints_need_key(client, path):
+    assert (await client.get(path)).status_code == 403
+    assert (await client.get(path, headers={"x-admin-key": "wrong"})).status_code == 403
+    assert (await client.get(path, headers=ADMIN)).status_code == 200
+
+
+async def test_admin_disabled_when_key_unset(client, monkeypatch):
+    monkeypatch.setattr(server, "ADMIN_KEY", "")
+    assert (await client.get("/api/registrations", headers={"x-admin-key": ""})).status_code == 403
+
+
+async def test_removed_endpoints_are_gone(client):
+    assert (await client.get("/api/fee")).status_code == 404
+    assert (await client.get("/api/payment-info")).status_code == 404
+    assert (await client.get("/api/payments/status/abc")).status_code == 404
+    assert (await client.post("/api/admin/email/remind-unpaid", headers=ADMIN)).status_code == 404
+
+
+# ---------- status lookup ----------
+async def test_status_lookup_needs_matching_email_and_is_rate_limited(client):
+    reg = await _register(client)
+    wrong = await client.post("/api/status/lookup", json={"email": "other@example.com", "registration_id": reg["id"]})
+    assert wrong.status_code == 404
+    codes = [(await client.post("/api/status/lookup", json={"email": "x@example.com", "registration_id": "nope"})).status_code
+             for _ in range(12)]
+    assert 429 in codes
+
+
+# ---------- portfolios admin + public matrix ----------
+async def test_portfolio_crud_reflects_in_matrix_and_form_validation(client):
+    r = await client.post("/api/admin/portfolios", headers=ADMIN, json={"committee": "New Committee", "group": "G", "name": "Alpha", "slots": 2})
+    assert r.status_code == 200
+    dup = await client.post("/api/admin/portfolios", headers=ADMIN, json={"committee": "New Committee", "group": "G", "name": "Alpha"})
+    assert dup.status_code == 409
+    matrix = (await client.get("/api/portfolio-matrix")).json()
+    assert "New Committee" in [c["name"] for c in matrix["committees"]]
+    reg = await client.post("/api/registrations", json=reg_payload(1, committee_preference="New Committee", portfolio_preference="Alpha", portfolio_preference_alt="Alpha"))
+    assert reg.status_code == 200  # newly added committees are accepted immediately
+    assert (await client.delete(f"/api/admin/portfolios/{r.json()['id']}", headers=ADMIN)).status_code == 200
+
+
+async def test_bulk_csv_import(client):
+    csv_text = "committee,group,name,slots,active\nTest C,Grp,One,1,true\nTest C,Grp,Two,3,true\nTest C,Grp,,1,true\n"
+    r = await client.post("/api/admin/portfolios/bulk", headers={**ADMIN, "content-type": "text/csv"}, content=csv_text)
+    body = r.json()
+    assert body["added"] == 2 and len(body["errors"]) == 1
+
+
+# ---------- discount-code admin ----------
+async def test_discount_code_admin_crud_and_no_reseed(client):
+    assert (await client.post("/api/admin/discount-codes", headers=ADMIN, json={"code": "newcode", "discount_amount": 250})).status_code == 200
+    assert (await client.get("/api/discount-codes/validate", params={"code": "NEWCODE"})).json()["fee_due"] == 750
+    assert (await client.delete("/api/admin/discount-codes/KVA100", headers=ADMIN)).status_code == 200
+    await server.seed_discount_codes()  # simulates a server restart
+    assert (await client.get("/api/discount-codes/validate", params={"code": "KVA100"})).json()["valid"] is False
+
+
+# ---------- campus ambassadors ----------
+async def test_campus_ambassador_flow(client):
+    body = {"full_name": "Amb One", "grade": "11", "school": "Test School", "phone": "9222222222",
+            "email": "amb@example.com", "experience": "none", "why_join": "keen"}
+    assert (await client.post("/api/campus-ambassadors", json=body)).status_code == 200
+    assert (await client.post("/api/campus-ambassadors", json=body)).status_code == 409
+    listed = (await client.get("/api/campus-ambassadors", headers=ADMIN)).json()
+    assert len(listed) == 1
+
+
+# ---------- exports + email admin ----------
+async def test_csv_export(client):
+    await _register(client)
+    r = await client.get("/api/admin/registrations.csv", headers=ADMIN)
+    assert r.status_code == 200 and "delegate1@example.com" in r.text and r.text.startswith("id,created_at")
+
+
+async def test_email_test_and_log(client):
+    r = await client.post("/api/admin/email/test", headers=ADMIN, json={"to": "me@example.com"})
+    assert r.json()["status"] == "sent"
+    log = (await client.get("/api/admin/email-log", headers=ADMIN)).json()["logs"]
+    assert log and log[0]["status"] == "sent"
+
+
+async def test_email_daily_limit_blocks_sends(client, monkeypatch, sent_emails):
+    monkeypatch.setattr(server, "EMAIL_DAILY_LIMIT", 1)
+    await _register(client, 1)
+    await asyncio.sleep(0.05)
+    await _register(client, 2)
+    await asyncio.sleep(0.05)
+    assert len(sent_emails) == 1
+    skipped = (await client.get("/api/admin/email-log", headers=ADMIN, params={"status": "skipped_limit"})).json()["logs"]
+    assert len(skipped) == 1
+
+
+async def test_email_failure_never_breaks_registration(client, monkeypatch):
+    monkeypatch.setattr(server, "_smtp_send", lambda *a, **k: {"success": False, "error": "boom", "message_id": None, "response": None})
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(server.asyncio, "sleep", lambda *_: real_sleep(0))  # skip the 3s retry delay
+    r = await client.post("/api/registrations", json=reg_payload(1))
+    assert r.status_code == 200
+    await asyncio.sleep(0.05)
+    failed = (await client.get("/api/admin/email-log", headers=ADMIN, params={"status": "failed"})).json()["logs"]
+    assert failed and failed[0]["error"] == "boom"
+
+
+async def test_smtp_send_runs_off_the_event_loop(client, monkeypatch):
+    """Regression: blocking smtplib calls used to freeze the whole server."""
+    import threading
+    seen = {}
+
+    def spy(*a, **k):
+        seen["thread"] = threading.current_thread()
+        return {"success": True, "error": None, "message_id": "<x>", "response": "ok"}
+
+    monkeypatch.setattr(server, "_smtp_send", spy)
+    await client.post("/api/registrations", json=reg_payload(1))
+    await asyncio.sleep(0.1)
+    assert seen["thread"] is not threading.main_thread()
+
+
+# ---------- matrix ----------
+async def test_matrix_marks_taken_portfolios(client):
+    await _register(client)
+    matrix = (await client.get("/api/portfolio-matrix")).json()
+    ls = next(c for c in matrix["committees"] if c["name"] == "Lok Sabha")
+    items = {i["name"]: i for g in ls["groups"] for i in g["items"]}
+    assert items["Rahul Gandhi"]["available"] is False
+    assert items["Priyanka Gandhi"]["available"] is True
+
+
+async def test_config_has_countdown_start(client):
+    assert "T" in (await client.get("/api/config")).json()["event_start"]
+
+
+async def test_frontend_serving(client, tmp_path, monkeypatch):
+    """Built site is served by the API server; SPA routes work; missing assets 404; no path escape."""
+    import importlib
+    build = tmp_path / "build"; (build / "static").mkdir(parents=True)
+    (build / "index.html").write_text("<html>APP</html>"); (build / "static" / "a.js").write_text("x=1")
+    (tmp_path / "secret.txt").write_text("SECRET")
+    monkeypatch.setenv("FRONTEND_BUILD_DIR", str(build))
+    mod = importlib.reload(server)
+    import httpx
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=mod.app), base_url="http://t") as c:
+        assert (await c.get("/status")).text == "<html>APP</html>"
+        assert (await c.get("/static/a.js")).text == "x=1"
+        assert (await c.get("/static/missing.js")).status_code == 404
+        assert (await c.get("/api/nope")).status_code == 404
+        assert "SECRET" not in (await c.get("/..%2fsecret.txt")).text
+    monkeypatch.delenv("FRONTEND_BUILD_DIR")
+    importlib.reload(server)
