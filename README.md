@@ -21,7 +21,7 @@ Edit `backend/.env` and restart the backend (`.env.example` explains every line)
 | What | Variables |
 |---|---|
 | UPI ID / QR / payee name | `UPI_ID`, `UPI_PAYEE_NAME` (QR is generated from these) |
-| SMTP email account | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` |
+| Email account | `EMAIL_PROVIDER`, `EMAIL_API_KEY` (Brevo) or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_USE_TLS` (SMTP), `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` |
 | Fees and label | `BASE_FEE`, `KVA_FEE`, `FEE_LABEL` |
 | WhatsApp / contact email / dates / venue / countdown | `WHATSAPP_NUMBER`, `CONTACT_EMAIL`, `EVENT_DATES`, `EVENT_VENUE`, `EVENT_START` |
 | Admin password, KVA code | `ADMIN_KEY`, `KVA_ACCESS_CODE` |
@@ -37,13 +37,13 @@ Test your email setup any time: `cd backend && python check_email.py you@example
 * **Same Wi-Fi / quick:** run it as above and send `http://<your-computer-ip>:8000`.
 * **Anywhere:** run it, then `ngrok http 8000` or `cloudflared tunnel --url http://localhost:8000` and send the link.
   Set `SITE_URL` to that link if you want email links to open it.
-* **Always** give testers a separate `DB_NAME` (e.g. `kvamun2027_test`) and leave SMTP empty, or fake
-  registrations will land in the real database and real emails will go to the typed addresses.
+* **Always** give testers a separate `DB_NAME` (e.g. `kvamun2027_test`) and leave SMTP / `EMAIL_API_KEY` empty, or
+  fake registrations will land in the real database and real emails will go to the typed addresses.
 * Never send anyone your `.env`.
 
 ## Going live checklist
 `ADMIN_KEY` 16+ random chars · `KVA_ACCESS_CODE` set · `CORS_ORIGINS` = your site URL · `SITE_URL` = your public
-URL · `DB_NAME` = the real one · SMTP App Password set and tested · Atlas network access allows your server
+URL · `DB_NAME` = the real one · email configured and tested (SMTP App Password or Brevo API key) · Atlas network access allows your server
 · back up the database before the event (Admin → Registrations → CSV export is a quick extra copy).
 The server prints warnings at startup for anything above that is missing.
 

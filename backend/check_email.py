@@ -1,11 +1,12 @@
 """Send test emails using the app's real templates — run from backend/:
 
-    python check_email.py                          # one email to SMTP_USER
+    python check_email.py                          # one email to SMTP_USER / MAIL_FROM_EMAIL
     python check_email.py you@example.com          # one email to a recipient
     python check_email.py you@example.com all      # all three templates
 
-Uses the exact templates and SMTP settings from server.py / .env.
-Exit code 0 means every email was accepted by the mail server.
+Uses the exact templates and email settings from server.py / .env
+(EMAIL_PROVIDER=smtp or brevo). Exit code 0 means every email was accepted
+by the mail provider.
 """
 import os
 import sys
@@ -48,15 +49,24 @@ def main():
     recipient = sys.argv[1] if len(sys.argv) > 1 else (server.SMTP_USER or server.MAIL_FROM_EMAIL)
     which = sys.argv[2] if len(sys.argv) > 2 else "registration_received"
 
-    print(f"smtp host : {server.SMTP_HOST}:{server.SMTP_PORT}")
-    print(f"smtp user : {server.SMTP_USER!r}")
+    print(f"provider  : {server.EMAIL_PROVIDER}")
+    if server.EMAIL_PROVIDER == "smtp":
+        print(f"smtp host : {server.SMTP_HOST}:{server.SMTP_PORT}")
+        print(f"smtp user : {server.SMTP_USER!r}")
+    else:
+        print(f"api url   : {server.BREVO_API_URL}")
     print(f"from      : {server.MAIL_FROM_EMAIL!r}")
     print(f"recipient : {recipient!r}")
 
     if not server._email_configured():
-        print("\nFAIL: SMTP is not configured. Set SMTP_USER and SMTP_PASSWORD in backend/.env")
-        print("Gmail: enable 2-Step Verification, then create an App Password at")
-        print("https://myaccount.google.com/apppasswords")
+        if server.EMAIL_PROVIDER == "brevo":
+            print("\nFAIL: Brevo is not configured. Set EMAIL_API_KEY and MAIL_FROM_EMAIL in backend/.env")
+        elif server.EMAIL_PROVIDER == "smtp":
+            print("\nFAIL: SMTP is not configured. Set SMTP_USER and SMTP_PASSWORD in backend/.env")
+            print("Gmail: enable 2-Step Verification, then create an App Password at")
+            print("https://myaccount.google.com/apppasswords")
+        else:
+            print(f"\nFAIL: unsupported EMAIL_PROVIDER {server.EMAIL_PROVIDER!r}. Use 'smtp' or 'brevo'.")
         return 2
 
     if which == "all":
@@ -79,7 +89,7 @@ def main():
             **SAMPLES[email_type],
         )
         print(f"\n-> {email_type}: {subject}")
-        result = server._smtp_send(recipient, "KVAMUN Test", subject, html_body, text_body)
+        result = server._send_email_now(recipient, "KVAMUN Test", subject, html_body, text_body)
         if result["success"]:
             print(f"   OK (message-id {result['message_id']})")
         else:

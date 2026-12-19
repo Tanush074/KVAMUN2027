@@ -1,4 +1,8 @@
 import asyncio
+import io
+import json
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -335,6 +339,135 @@ async def test_smtp_send_runs_off_the_event_loop(client, monkeypatch):
     await client.post("/api/registrations", json=reg_payload(1))
     await asyncio.sleep(0.1)
     assert seen["thread"] is not threading.main_thread()
+
+
+# ---------- Brevo HTTPS email provider ----------
+def _brevo_env(monkeypatch, **over):
+    values = {
+        "EMAIL_PROVIDER": "brevo",
+        "EMAIL_API_KEY": "test-brevo-key",
+        "MAIL_FROM_EMAIL": "sender@example.com",
+        "MAIL_FROM_NAME": "KVAMUN 2027",
+        "MAIL_REPLY_TO": "reply@example.com",
+        "BREVO_API_URL": "https://api.brevo.test/v3/smtp/email",
+    }
+    values.update(over)
+    for name, value in values.items():
+        monkeypatch.setattr(server, name, value)
+
+
+async def test_brevo_send_uses_https_api_and_preserves_content(monkeypatch):
+    _brevo_env(monkeypatch)
+    captured = {}
+
+    class FakeResponse:
+        status = 201
+        def read(self):
+            return b'{"messageId": "<brevo-msg@example>"}'
+        def __enter__(self):
+            return self
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        captured["url"] = req.full_url
+        captured["method"] = req.get_method()
+        captured["headers"] = {k.lower(): v for k, v in req.header_items()}
+        captured["payload"] = json.loads(req.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    html = '<p>Hello</p><img src="https://www.kvamun.com/images/logo.png">'
+    result = server._brevo_send("delegate@example.com", "Delegate", "Hello", html, "Hello text")
+
+    assert result == {
+        "success": True,
+        "error": None,
+        "message_id": "<brevo-msg@example>",
+        "response": "brevo accepted (HTTP 201)",
+    }
+    assert captured["url"] == "https://api.brevo.test/v3/smtp/email"
+    assert captured["method"] == "POST"
+    assert captured["headers"]["api-key"] == "test-brevo-key"
+    assert captured["headers"]["content-type"] == "application/json"
+    assert captured["timeout"] == 20
+    payload = captured["payload"]
+    assert payload["sender"] == {"name": "KVAMUN 2027", "email": "sender@example.com"}
+    assert payload["to"] == [{"email": "delegate@example.com", "name": "Delegate"}]
+    assert payload["subject"] == "Hello"
+    assert payload["htmlContent"] == html  # hosted logo kept; no cid rewrite
+    assert payload["textContent"] == "Hello text"
+    assert payload["replyTo"] == {"email": "reply@example.com"}
+
+
+async def test_brevo_http_error_is_reported_without_leaking_key(monkeypatch):
+    _brevo_env(monkeypatch)
+    body = b'{"code":"unauthorized","message":"Key not found"}'
+
+    def fake_urlopen(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(body))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    result = server._brevo_send("delegate@example.com", "Delegate", "Hello", "<p>Hi</p>", "Hi")
+    assert result["success"] is False and result["message_id"] is None
+    assert "Brevo API error (HTTP 401)" in result["error"]
+    assert "Key not found" in result["error"]
+    assert "test-brevo-key" not in result["error"]
+
+
+async def test_brevo_provider_routes_admin_test_and_logs_provider(client, monkeypatch):
+    _brevo_env(monkeypatch)
+    seen = {}
+
+    def fake_brevo(to_email, to_name, subject, html_body, text_body):
+        seen["to"] = to_email
+        return {"success": True, "error": None, "message_id": "<brevo-test@x>", "response": "brevo accepted (HTTP 201)"}
+
+    monkeypatch.setattr(server, "_brevo_send", fake_brevo)
+    assert server._email_configured() is True
+    r = await client.post("/api/admin/email/test", headers=ADMIN, json={"to": "me@example.com"})
+    assert r.status_code == 200 and r.json()["status"] == "sent"
+    assert seen["to"] == "me@example.com"
+    log = (await client.get("/api/admin/email-log", headers=ADMIN)).json()["logs"]
+    assert log and log[0]["provider"] == "brevo" and log[0]["status"] == "sent"
+
+
+async def test_brevo_background_send_uses_provider_and_retries(client, monkeypatch):
+    _brevo_env(monkeypatch)
+    assert server._email_configured() is True
+    attempts = []
+
+    def fake_brevo(*args):
+        attempts.append(args[0])
+        if len(attempts) == 1:
+            return {"success": False, "error": "temporary", "message_id": None, "response": None}
+        return {"success": True, "error": None, "message_id": "<brevo-retry@x>", "response": "brevo accepted (HTTP 201)"}
+
+    real_sleep = asyncio.sleep
+    async def fast_sleep(_):
+        await real_sleep(0)
+    monkeypatch.setattr(server, "_brevo_send", fake_brevo)
+    monkeypatch.setattr(server.asyncio, "sleep", fast_sleep)
+    r = await client.post("/api/registrations", json=reg_payload(1))
+    assert r.status_code == 200
+    await real_sleep(0.1)
+    assert attempts == ["delegate1@example.com", "delegate1@example.com"]
+    logs = (await client.get("/api/admin/email-log", headers=ADMIN)).json()["logs"]
+    assert logs and logs[0]["provider"] == "brevo" and logs[0]["status"] == "sent"
+
+
+async def test_email_provider_config_checks(monkeypatch):
+    _brevo_env(monkeypatch)
+    assert server._email_configured() is True
+    monkeypatch.setattr(server, "EMAIL_API_KEY", "")
+    assert server._email_configured() is False
+    _brevo_env(monkeypatch, MAIL_FROM_EMAIL="")
+    assert server._email_configured() is False
+    monkeypatch.setattr(server, "EMAIL_PROVIDER", "carrier-pigeon")
+    assert server._email_configured() is False
+    result = server._send_email_now("a@example.com", "A", "S", "<p>x</p>", "x")
+    assert result["success"] is False and "Unsupported EMAIL_PROVIDER" in result["error"]
 
 
 # ---------- matrix ----------

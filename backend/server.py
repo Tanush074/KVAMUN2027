@@ -20,6 +20,8 @@ from urllib.parse import urlparse
 from email_templates import render_email
 from seed_data import PORTFOLIO_MATRIX, DEFAULT_DISCOUNT_CODES
 import smtplib
+import urllib.error
+import urllib.request
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -79,6 +81,10 @@ SMTP_USE_TLS = _env("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes", "on"
 MAIL_FROM_EMAIL = _env("MAIL_FROM_EMAIL") or SMTP_USER
 MAIL_FROM_NAME = _env("MAIL_FROM_NAME", "KVAMUN 2027")
 MAIL_REPLY_TO = _env("MAIL_REPLY_TO")
+# Email transport: "smtp" (default) or "brevo" (HTTPS API, works on hosts that block SMTP ports).
+EMAIL_PROVIDER = (_env("EMAIL_PROVIDER", "smtp") or "smtp").lower()
+EMAIL_API_KEY = _env("EMAIL_API_KEY")  # Brevo API key, used when EMAIL_PROVIDER=brevo
+BREVO_API_URL = _env("BREVO_API_URL", "https://api.brevo.com/v3/smtp/email")
 EMAIL_DAILY_LIMIT = _env_int("EMAIL_DAILY_LIMIT", 450)
 _EMAIL_LOGO_ENV = _env("EMAIL_LOGO_PATH")
 EMAIL_LOGO_PATH = (
@@ -597,17 +603,31 @@ async def create_registration(input: RegistrationCreate, background_tasks: Backg
 
 # ---------------- Free "Jugaad" Payment endpoints (Phase 3) ----------------
 
-# ---------------- Email (SMTP) ----------------
+# ---------------- Email (SMTP or Brevo HTTPS API) ----------------
 
 
-def _email_configured() -> bool:
+def _smtp_configured() -> bool:
     """True when SMTP credentials are present."""
     return bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD)
 
 
+def _brevo_configured() -> bool:
+    """True when the Brevo API key and a sender address are present."""
+    return bool(EMAIL_API_KEY and MAIL_FROM_EMAIL)
+
+
+def _email_configured() -> bool:
+    """True when the selected email provider has everything it needs."""
+    if EMAIL_PROVIDER == "brevo":
+        return _brevo_configured()
+    if EMAIL_PROVIDER == "smtp":
+        return _smtp_configured()
+    return False
+
+
 def _smtp_send(to_email: str, to_name: str, subject: str, html_body: str, text_body: str) -> dict:
     """Send one email over SMTP. Returns {success, error, message_id, response}."""
-    if not _email_configured():
+    if not _smtp_configured():
         return {
             "success": False,
             "error": "SMTP not configured (SMTP_USER/SMTP_PASSWORD missing)",
@@ -688,6 +708,85 @@ def _smtp_send(to_email: str, to_name: str, subject: str, html_body: str, text_b
         return {"success": False, "error": err, "message_id": None, "response": None}
 
 
+def _brevo_send(to_email: str, to_name: str, subject: str, html_body: str, text_body: str) -> dict:
+    """Send one email through Brevo's HTTPS transactional API. Returns {success, error, message_id, response}."""
+    if not _brevo_configured():
+        return {
+            "success": False,
+            "error": "Brevo not configured (EMAIL_API_KEY / MAIL_FROM_EMAIL missing)",
+            "message_id": None,
+            "response": None,
+        }
+
+    sender_email = MAIL_FROM_EMAIL or SMTP_USER
+    to_email = (to_email or "").strip().lower()
+    payload = {
+        "sender": {"name": MAIL_FROM_NAME, "email": sender_email},
+        "to": [{"email": to_email, "name": to_name or to_email}],
+        "subject": subject,
+        "htmlContent": html_body,
+        "textContent": text_body,
+    }
+    if MAIL_REPLY_TO:
+        payload["replyTo"] = {"email": MAIL_REPLY_TO}
+
+    # Brevo's API has no CID-inline images, so the logo stays as the hosted
+    # SITE_URL image already present in the template; html_body is sent as-is.
+    request = urllib.request.Request(
+        BREVO_API_URL,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={
+            "accept": "application/json",
+            "content-type": "application/json",
+            "api-key": EMAIL_API_KEY,
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            raw = response.read().decode("utf-8", "replace")
+            try:
+                body = json.loads(raw) if raw else {}
+            except ValueError:
+                body = {}
+            message_id = body.get("messageId") or make_msgid()
+            return {
+                "success": True,
+                "error": None,
+                "message_id": message_id,
+                "response": f"brevo accepted (HTTP {response.status})",
+            }
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", "replace")
+        detail = raw
+        try:
+            parsed = json.loads(raw)
+            detail = parsed.get("message") or parsed.get("error") or raw
+        except ValueError:
+            pass
+        err = f"Brevo API error (HTTP {exc.code}): {str(detail)[:300]}"
+        logging.getLogger(__name__).error("Brevo send failed to %s: %s", to_email, err)
+        return {"success": False, "error": err, "message_id": None, "response": None}
+    except Exception as exc:
+        err = f"{type(exc).__name__}: {exc}"
+        logging.getLogger(__name__).error("Brevo send failed to %s: %s", to_email, err)
+        return {"success": False, "error": err, "message_id": None, "response": None}
+
+
+def _send_email_now(to_email: str, to_name: str, subject: str, html_body: str, text_body: str) -> dict:
+    """Send one email through the configured provider (SMTP by default, Brevo over HTTPS)."""
+    if EMAIL_PROVIDER == "brevo":
+        return _brevo_send(to_email, to_name, subject, html_body, text_body)
+    if EMAIL_PROVIDER == "smtp":
+        return _smtp_send(to_email, to_name, subject, html_body, text_body)
+    return {
+        "success": False,
+        "error": f"Unsupported EMAIL_PROVIDER {EMAIL_PROVIDER!r} (use 'smtp' or 'brevo')",
+        "message_id": None,
+        "response": None,
+    }
+
+
 async def _today_sent_count() -> int:
     """Number of emails logged 'sent' today (UTC). Used for the daily-limit guard."""
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -709,7 +808,7 @@ async def _email_send_background(
     email_type: str | None = None,
     reg_id: str | None = None,
 ) -> None:
-    """Background task: daily-limit guard, dedup, send over SMTP (retry once after 3s), log."""
+    """Background task: daily-limit guard, dedup, send via configured provider (retry once after 3s), log."""
     logger = logging.getLogger(__name__)
     to_email = (to_email or "").strip().lower()
 
@@ -721,7 +820,7 @@ async def _email_send_background(
                 "to": to_email,
                 "type": email_type or "unknown",
                 "reg_id": reg_id,
-                "provider": "smtp",
+                "provider": EMAIL_PROVIDER,
                 "status": "skipped_limit",
                 "message_id": None,
                 "provider_response": None,
@@ -752,11 +851,11 @@ async def _email_send_background(
         except Exception:
             pass  # dedup is best-effort
 
-    # Send with one retry after 3 seconds on SMTP failure.
-    result = await asyncio.to_thread(_smtp_send, to_email, to_name, subject, html_body, text_body)
+    # Send with one retry after 3 seconds on provider failure.
+    result = await asyncio.to_thread(_send_email_now, to_email, to_name, subject, html_body, text_body)
     if not result["success"]:
         await asyncio.sleep(3)
-        result = await asyncio.to_thread(_smtp_send, to_email, to_name, subject, html_body, text_body)
+        result = await asyncio.to_thread(_send_email_now, to_email, to_name, subject, html_body, text_body)
 
     try:
         await db.email_log.insert_one({
@@ -764,7 +863,7 @@ async def _email_send_background(
             "to": to_email,
             "type": email_type or "unknown",
             "reg_id": reg_id,
-            "provider": "smtp",
+            "provider": EMAIL_PROVIDER,
             "status": "sent" if result["success"] else "failed",
             "message_id": result["message_id"],
             "provider_response": result["response"],
@@ -793,7 +892,7 @@ def _send_email(
     """Queue an email on the background task queue."""
     if not _email_configured():
         logging.getLogger(__name__).info(
-            "Email skipped (SMTP not configured): %s to %s", subject, to_email,
+            "Email skipped (email not configured): %s to %s", subject, to_email,
         )
         return
     if background_tasks is not None:
@@ -1425,7 +1524,11 @@ async def admin_email_test(input: EmailTestRequest, request: Request):
     """Send a test email synchronously and return the real result."""
     require_admin(request)
     if not _email_configured():
-        raise HTTPException(status_code=400, detail="Email is not configured (SMTP_USER/SMTP_PASSWORD missing)")
+        if EMAIL_PROVIDER == "brevo":
+            detail = "Email is not configured (EMAIL_API_KEY / MAIL_FROM_EMAIL missing)"
+        else:
+            detail = "Email is not configured (SMTP_USER/SMTP_PASSWORD missing)"
+        raise HTTPException(status_code=400, detail=detail)
     subject, html_body, text_body = render_email(
         "registration_received",
         site_url=SITE_URL,
@@ -1437,14 +1540,14 @@ async def admin_email_test(input: EmailTestRequest, request: Request):
         event_dates=EVENT_DATES,
         venue=EVENT_VENUE,
     )
-    result = await asyncio.to_thread(_smtp_send, input.to, "Test User", subject, html_body, text_body)
+    result = await asyncio.to_thread(_send_email_now, input.to, "Test User", subject, html_body, text_body)
     try:
         await db.email_log.insert_one({
             "id": str(uuid.uuid4()),
             "to": (input.to or "").strip().lower(),
             "type": "registration_received",
             "reg_id": "TEST-000",
-            "provider": "smtp",
+            "provider": EMAIL_PROVIDER,
             "status": "sent" if result["success"] else "failed",
             "message_id": result["message_id"],
             "provider_response": result["response"],
@@ -1529,7 +1632,7 @@ async def _broadcast_sender(recipients: list[dict], subject: str, body_html: str
         if not to_email:
             continue
         result = await asyncio.to_thread(
-            _smtp_send, to_email, reg.get("full_name", ""), subject, body_html, text_body
+            _send_email_now, to_email, reg.get("full_name", ""), subject, body_html, text_body
         )
         try:
             await db.email_log.insert_one({
@@ -1537,7 +1640,7 @@ async def _broadcast_sender(recipients: list[dict], subject: str, body_html: str
                 "to": to_email,
                 "type": "broadcast",
                 "reg_id": reg.get("id"),
-                "provider": "smtp",
+                "provider": EMAIL_PROVIDER,
                 "status": "sent" if result["success"] else "failed",
                 "message_id": result["message_id"],
                 "provider_response": result["response"],
@@ -2153,7 +2256,20 @@ def _log_config_warnings() -> None:
     if not KVA_ACCESS_CODE:
         logger.warning("KVA_ACCESS_CODE is not set: KVA-student registration is disabled")
     if not _email_configured():
-        logger.warning("SMTP is not configured: no emails will be sent (set SMTP_USER / SMTP_PASSWORD in backend/.env)")
+        if EMAIL_PROVIDER == "brevo":
+            logger.warning(
+                "Email is not configured: EMAIL_API_KEY / MAIL_FROM_EMAIL missing for EMAIL_PROVIDER=brevo"
+            )
+        elif EMAIL_PROVIDER == "smtp":
+            logger.warning(
+                "SMTP is not configured: no emails will be sent (set SMTP_USER / SMTP_PASSWORD in backend/.env, "
+                "or set EMAIL_PROVIDER=brevo with EMAIL_API_KEY and MAIL_FROM_EMAIL)"
+            )
+        else:
+            logger.warning(
+                "EMAIL_PROVIDER=%r is not supported (use 'smtp' or 'brevo'): no emails will be sent",
+                EMAIL_PROVIDER,
+            )
     if "*" in _cors_origins:
         logger.warning("CORS_ORIGINS is '*' (any website can call the API). Set it to your site URL before going live.")
 

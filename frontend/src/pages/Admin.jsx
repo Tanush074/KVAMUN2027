@@ -2110,7 +2110,7 @@ export default function Admin() {
                   <h3 className="font-display text-lg font-bold text-[#0B3D66] flex items-center gap-2">
                     <Mail className="h-5 w-5" /> Email Log
                   </h3>
-                  <p className="mt-1 text-sm text-[#4A4E69]">All outbound email attempts (SMTP).</p>
+                  <p className="mt-1 text-sm text-[#4A4E69]">All outbound email attempts (SMTP or Brevo).</p>
                 </div>
                 <button
                   onClick={loadEmailLog}
