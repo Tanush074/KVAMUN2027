@@ -99,7 +99,7 @@ export default function Status() {
                   <Label htmlFor="status-reg-id">Registration ID</Label>
                   <Input
                     id="status-reg-id"
-                    placeholder="e.g. 0ef6a17d-..."
+                    placeholder="e.g. KV27-8F3K9Q"
                     value={registrationId}
                     onChange={(e) => setRegistrationId(e.target.value)}
                     className="h-11 bg-white border-[#E5E5E5] text-[#0B3D66]"

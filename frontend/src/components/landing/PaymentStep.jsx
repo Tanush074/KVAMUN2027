@@ -24,7 +24,7 @@ export const PaymentStep = ({ reg }) => {
   const amount = reg.pay_amount || `${reg.fee_due}.00`;
   const upiLink = info.upi_id
     ? `upi://pay?pa=${encodeURIComponent(info.upi_id)}&pn=${encodeURIComponent(info.upi_payee_name)}` +
-      `&am=${amount}&cu=INR&tn=${encodeURIComponent(`KVAMUN2027 ${reg.id.slice(0, 8)}`)}`
+      `&am=${amount}&cu=INR&tn=${encodeURIComponent(`KVAMUN2027 ${reg.id}`)}`
     : "";
 
   const upload = async (file) => {

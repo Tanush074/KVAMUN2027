@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import secrets
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, APIRouter, Query, HTTPException, Request, BackgroundTasks
 from fastapi.responses import FileResponse, Response
@@ -52,6 +53,19 @@ def _env_int(name: str, default: int) -> int:
     except ValueError:
         logging.getLogger(__name__).warning("%s=%r is not a whole number; using %s", name, raw, default)
         return default
+
+
+# Short, readable registration IDs: KV27-8F3K9Q
+# 32 unambiguous characters, 6 random positions -> over 1 billion combinations.
+REGISTRATION_ID_PREFIX = "KV27-"
+REGISTRATION_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+REGISTRATION_ID_LENGTH = 6
+
+
+def _new_registration_id() -> str:
+    return REGISTRATION_ID_PREFIX + "".join(
+        secrets.choice(REGISTRATION_ID_ALPHABET) for _ in range(REGISTRATION_ID_LENGTH)
+    )
 
 
 # ---------------- Configuration (everything below is editable from backend/.env) ----------------
@@ -327,7 +341,7 @@ class RegistrationCreate(BaseModel):
 class Registration(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    id: str = Field(default_factory=_new_registration_id)
     full_name: str
     email: str
     phone: str
@@ -576,6 +590,12 @@ async def create_registration(input: RegistrationCreate, background_tasks: Backg
         doc = reg.model_dump()
         doc["created_at"] = doc["created_at"].isoformat()
         doc["terms_accepted_at"] = doc["terms_accepted_at"].isoformat()
+        # Keep short IDs collision-free even as the delegate count grows.
+        for _ in range(8):
+            if not await db.registrations.find_one({"id": reg.id}, {"_id": 1}):
+                break
+            reg.id = _new_registration_id()
+            doc["id"] = reg.id
         try:
             await db.registrations.insert_one(doc)
         except DuplicateKeyError:

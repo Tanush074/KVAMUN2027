@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import re
 import urllib.error
 import urllib.request
 
@@ -68,6 +69,14 @@ async def test_unique_paise_per_registration(client):
     for n in range(1, 6):
         amounts.append((await client.post("/api/registrations", json=reg_payload(n))).json()["pay_amount"])
     assert len(set(amounts)) == 5
+
+
+async def test_registration_ids_are_short_and_random(client):
+    first = (await client.post("/api/registrations", json=reg_payload(1))).json()
+    second = (await client.post("/api/registrations", json=reg_payload(2))).json()
+    assert re.fullmatch(r"KV27-[A-HJ-NP-Z2-9]{6}", first["id"]), first["id"]
+    assert len(first["id"]) == 11
+    assert first["id"] != second["id"]
 
 
 async def test_paise_freed_after_verification(client):
