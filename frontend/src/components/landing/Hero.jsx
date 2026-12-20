@@ -22,11 +22,11 @@ function useCountdown(target) {
 }
 
 const CountUnit = ({ value, label }) => (
-  <div className="flex flex-col items-center" data-testid={`countdown-${label}`}>
-    <span className="font-display text-3xl sm:text-4xl font-bold text-white tabular-nums">
+  <div className="flex min-w-0 flex-1 flex-col items-center sm:flex-none" data-testid={`countdown-${label}`}>
+    <span className="font-display text-2xl sm:text-4xl font-bold text-white tabular-nums">
       {String(value).padStart(2, "0")}
     </span>
-    <span className="text-[10px] sm:text-xs uppercase tracking-widest text-[#A9E2F5]">{label}</span>
+    <span className="text-[9px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-widest text-[#A9E2F5]">{label}</span>
   </div>
 );
 
@@ -119,15 +119,15 @@ export const Hero = ({ onRegister, onKvaRegister }) => {
             </a>
           </p>
           )}
-          <div className="kv-in mt-14 inline-flex items-center gap-6 sm:gap-8 rounded-2xl bg-white/10 backdrop-blur-md px-8 py-5 border border-white/15" style={{ "--d": "600ms" }}>
+          <div className="kv-in mt-10 flex w-full max-w-md items-center justify-between gap-1 rounded-2xl bg-white/10 backdrop-blur-md px-4 py-4 border border-white/15 sm:mt-14 sm:w-auto sm:max-w-none sm:justify-start sm:gap-8 sm:px-8 sm:py-5" style={{ "--d": "600ms" }}>
             {cd.live ? (
               <>
                 <CountUnit value={cd.days} label="days" />
-                <span className="text-[#A9E2F5] text-2xl font-display">:</span>
+                <span className="text-lg sm:text-2xl text-[#A9E2F5] font-display">:</span>
                 <CountUnit value={cd.hours} label="hours" />
-                <span className="text-[#A9E2F5] text-2xl font-display">:</span>
+                <span className="text-lg sm:text-2xl text-[#A9E2F5] font-display">:</span>
                 <CountUnit value={cd.minutes} label="mins" />
-                <span className="text-[#A9E2F5] text-2xl font-display">:</span>
+                <span className="text-lg sm:text-2xl text-[#A9E2F5] font-display">:</span>
                 <CountUnit value={cd.seconds} label="secs" />
               </>
             ) : (
