@@ -110,7 +110,7 @@ export default function Admin() {
   const [payments, setPayments] = useState([]);
   const [paymentsFilter, setPaymentsFilter] = useState("all");
   const [, setPaymentsLoading] = useState(false);
-  const [paymentsStats, setPaymentsStats] = useState({ total: 0, pending: 0, verified: 0, rejected: 0, collected: 0 });
+  const [paymentsStats, setPaymentsStats] = useState({ total: 0, pending: 0, verified: 0, rejected: 0 });
 
   // Registrations search/filter and selection
   const [regSearch, setRegSearch] = useState("");
@@ -194,7 +194,6 @@ export default function Admin() {
         pending: data.filter((r) => r.payment_status === "unpaid" || r.payment_status === "pending_verification").length,
         verified: data.filter((r) => r.payment_status === "verified").length,
         rejected: data.filter((r) => r.payment_status === "rejected").length,
-        collected: data.filter((r) => r.payment_status === "verified").reduce((sum, r) => sum + (parseInt(r.amount_due) || 0), 0),
       });
       setAllotmentStats(statsRes.data || null);
       setAllotmentCommittees((statsRes.data?.committees || []).map((c) => c.committee));
@@ -1647,7 +1646,7 @@ export default function Admin() {
           <TabsContent value="payments">
             <div className="mt-8" data-testid="admin-payments">
               {/* Stats Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
                 <div className="kv-fade-up kv-stagger-1 rounded-lg bg-white p-6 border border-[#E5E5E5]">
                   <p className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69]">Total</p>
                   <p className="text-2xl font-bold text-[#0B3D66]">{paymentsStats.total}</p>
@@ -1659,10 +1658,6 @@ export default function Admin() {
                 <div className="kv-fade-up kv-stagger-3 rounded-lg bg-white p-6 border border-[#E5E5E5]">
                   <p className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69]">Verified</p>
                   <p className="text-2xl font-bold text-[#5E9E22]">{paymentsStats.verified}</p>
-                </div>
-                <div className="kv-fade-up kv-stagger-4 rounded-lg bg-white p-6 border border-[#E5E5E5]">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69]">Collected</p>
-                  <p className="text-2xl font-bold text-[#0B3D66]">&#8377;{paymentsStats.collected}</p>
                 </div>
               </div>
 
