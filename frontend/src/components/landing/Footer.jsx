@@ -38,7 +38,6 @@ export const Footer = () => {
             <MapPin className="h-4 w-4 text-[#5E9E22]" /> {site.event_venue}, Chhattisgarh
           </a>
           <div className="space-y-2 text-sm text-white/80">
-            <p className="text-xs uppercase tracking-widest text-[#A9E2F5]">WhatsApp Us</p>
             {CONTACTS.map((c, i) => c.active ? (
                 <a
                   key={i}
