@@ -44,17 +44,6 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
 
   useEffect(() => {
     axios.get(`${API}/portfolio-matrix`).then(({ data }) => setMatrix(data)).catch(() => {});
-    try {
-      const raw = sessionStorage.getItem("kvamun_portfolio_choice");
-      if (!raw) return;
-      sessionStorage.removeItem("kvamun_portfolio_choice");
-      const { committee, portfolio, slotType } = JSON.parse(raw);
-      setForm((f) => {
-        if (slotType === "preference_2") return { ...f, committee_preference_2: committee, portfolio_preference_2: portfolio };
-        if (slotType === "preference_alt") return { ...f, committee_preference: f.committee_preference || committee, portfolio_preference_alt: portfolio };
-        return { ...f, committee_preference: committee, portfolio_preference: portfolio };
-      });
-    } catch { /* ignore */ }
   }, []);
 
   // available portfolios for a committee (matrix-driven); null = free text

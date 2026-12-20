@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
-import { ArrowLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { ArrowLeft, RefreshCw, Search } from "lucide-react";
 import { API } from "@/lib/site";
 
 const REFRESH_MS = 30000;
@@ -33,7 +25,6 @@ const STYLE = {
 };
 
 export default function Matrix() {
-  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [updated, setUpdated] = useState(null);
@@ -41,7 +32,6 @@ export default function Matrix() {
   const [active, setActive] = useState(null);
   const [query, setQuery] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
-  const [picked, setPicked] = useState(null);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -98,15 +88,6 @@ export default function Matrix() {
       .filter((g) => g.items.length);
   }, [data, active, query, onlyOpen]);
 
-  const choose = (slotType) => {
-    sessionStorage.setItem(
-      "kvamun_portfolio_choice",
-      JSON.stringify({ committee: active, portfolio: picked.name, slotType })
-    );
-    setPicked(null);
-    navigate("/#register");
-  };
-
   return (
     <div className="min-h-screen bg-[#F4F9F9] font-body">
       {/* Header */}
@@ -118,7 +99,7 @@ export default function Matrix() {
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="font-display text-3xl sm:text-4xl font-bold">Portfolio Matrix</h1>
-              <p className="mt-1 text-sm text-white/80">See what&rsquo;s open, then tap a portfolio to pick it.</p>
+              <p className="mt-1 text-sm text-white/80">See what&rsquo;s open across committees in real time.</p>
             </div>
             <button
               onClick={load}
@@ -217,15 +198,13 @@ export default function Matrix() {
                   const style = STYLE[st.key];
                   const closed = st.key === "allotted";
                   return (
-                    <button
+                    <div
                       key={item.name}
-                      disabled={closed}
-                      onClick={() => setPicked(item)}
                       title={item.name}
-                      className={`relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 text-left transition-all kv-lift ${
+                      className={`relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 text-left ${
                         closed
-                          ? "bg-[#F4F9F9] border-[#E5E5E5] cursor-not-allowed"
-                          : "bg-white border-[#E5E5E5] hover:border-[#5E9E22] hover:shadow-[0_6px_16px_rgba(29,155,216,0.12)]"
+                          ? "bg-[#F4F9F9] border-[#E5E5E5]"
+                          : "bg-white border-[#E5E5E5]"
                       }`}
                     >
                       <span className={`absolute left-0 top-0 h-full w-1 ${style.bar}`} />
@@ -233,7 +212,7 @@ export default function Matrix() {
                         {item.name}
                       </span>
                       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${style.pill}`}>{st.text}</span>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -245,35 +224,6 @@ export default function Matrix() {
           Availability is live, but final allotment is by the Secretariat.
         </p>
       </main>
-
-      {/* Pick sheet */}
-      <Sheet open={!!picked} onOpenChange={(o) => !o && setPicked(null)}>
-        <SheetContent side="bottom" className="max-w-lg mx-auto rounded-t-2xl bg-white">
-          <SheetHeader>
-            <SheetTitle className="font-display text-xl text-[#0B3D66]">{picked?.name}</SheetTitle>
-            <SheetDescription className="text-[#4A4E69]">{active} &mdash; add it to your registration as:</SheetDescription>
-          </SheetHeader>
-          <div className="mt-5 space-y-2.5">
-            {[
-              ["preference_1", "My first choice", `${active}`],
-              ["preference_alt", "My second choice", "Same committee"],
-              ["preference_2", "Backup committee choice", "If I don't get my first committee"],
-            ].map(([key, title, sub]) => (
-              <button
-                key={key}
-                onClick={() => choose(key)}
-                className="w-full flex items-center justify-between rounded-xl border border-[#E5E5E5] px-4 py-3 text-left hover:border-[#5E9E22] hover:bg-[#F4F9F9] transition-colors"
-              >
-                <span>
-                  <span className="block text-sm font-semibold text-[#0B3D66]">{title}</span>
-                  <span className="block text-xs text-[#4A4E69]">{sub}</span>
-                </span>
-                <ChevronRight className="h-4 w-4 text-[#4A4E69]" />
-              </button>
-            ))}
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }
