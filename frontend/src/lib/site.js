@@ -17,7 +17,7 @@ const FALLBACK = {
   upi_id: "",
   upi_payee_name: "",
   whatsapp_number: "919179583102",
-  contact_email: "kvamun2.0@gmail.com",
+  contact_email: "support@kvamun.com",
   event_dates: "24th\u201325th April 2027",
   event_venue: "Kaanger Valley Academy, Raipur",
   event_start: "2027-04-24T09:00:00+05:30",

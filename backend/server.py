@@ -69,7 +69,7 @@ UPI_PAYEE_NAME = _env("UPI_PAYEE_NAME") or _env("UPI_NAME") or "Kaanger Valley A
 
 # Public contact details shown on the website and in emails
 WHATSAPP_NUMBER = _env("WHATSAPP_NUMBER", "919179583102")
-CONTACT_EMAIL = _env("CONTACT_EMAIL", "kvamun2.0@gmail.com")
+CONTACT_EMAIL = _env("CONTACT_EMAIL", "support@kvamun.com")
 WHATSAPP_LINK = f"https://wa.me/{WHATSAPP_NUMBER}"
 
 # Email (SMTP)
