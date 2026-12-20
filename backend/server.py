@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 from email_templates import render_email
+from excel_export import build_admin_workbook
 from seed_data import PORTFOLIO_MATRIX, DEFAULT_DISCOUNT_CODES
 import smtplib
 import urllib.error
@@ -1756,6 +1757,27 @@ async def admin_export_registrations_csv(request: Request):
         content=buffer.getvalue(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="registrations.csv"'},
+    )
+
+
+@api_router.get("/admin/registrations.xlsx")
+async def admin_export_registrations_excel(request: Request):
+    """Admin: download a multi-sheet Excel workbook (summary, registrations, allotments/attendance, CAs)."""
+    require_admin(request)
+    regs = await db.registrations.find({}, {"_id": 0}).sort("created_at", -1).to_list(20000)
+    ambassadors = await db.campus_ambassadors.find({}, {"_id": 0}).sort("created_at", -1).to_list(20000)
+    portfolios = await db.portfolios.find({}, {"_id": 0}).to_list(2000)
+    content = build_admin_workbook(
+        regs,
+        ambassadors,
+        portfolios,
+        event_dates=EVENT_DATES,
+        event_venue=EVENT_VENUE,
+    )
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="kvamun-2027-master-export.xlsx"'},
     )
 
 

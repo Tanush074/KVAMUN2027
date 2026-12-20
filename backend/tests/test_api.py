@@ -219,7 +219,7 @@ async def test_revoke_frees_slot(client):
 # ---------- admin security ----------
 ADMIN_GETS = ["/api/registrations", "/api/campus-ambassadors", "/api/admin/payments", "/api/admin/portfolios",
               "/api/admin/allotment/stats", "/api/admin/allotment/queue", "/api/admin/email-log",
-              "/api/admin/registrations.csv", "/api/admin/discount-codes"]
+              "/api/admin/registrations.csv", "/api/admin/registrations.xlsx", "/api/admin/discount-codes"]
 
 
 @pytest.mark.parametrize("path", ADMIN_GETS)
@@ -295,6 +295,52 @@ async def test_csv_export(client):
     await _register(client)
     r = await client.get("/api/admin/registrations.csv", headers=ADMIN)
     assert r.status_code == 200 and "delegate1@example.com" in r.text and r.text.startswith("id,created_at")
+
+
+async def test_excel_export_contains_registrations_allotments_and_cas(client):
+    from openpyxl import load_workbook
+
+    first = await _register(client, 1)
+    second = await _register(client, 2)
+    await client.post(f"/api/admin/payments/{first['id']}/verify", json={}, headers=ADMIN)
+    allot = {"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}
+    await client.post(f"/api/admin/allotment/{first['id']}", json=allot, headers=ADMIN)
+    ca = await client.post("/api/campus-ambassadors", json={
+        "full_name": "Amb One", "grade": "11", "school": "Test School", "phone": "9222222222",
+        "email": "amb@example.com", "experience": "none", "why_join": "keen",
+    })
+    assert ca.status_code == 200
+
+    r = await client.get("/api/admin/registrations.xlsx", headers=ADMIN)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert r.content[:2] == b"PK"
+    wb = load_workbook(io.BytesIO(r.content), read_only=True)
+    assert wb.sheetnames == ["Summary", "Registrations", "Allotments & Attendance", "Campus Ambassadors"]
+
+    reg_rows = list(wb["Registrations"].iter_rows(values_only=True))
+    assert reg_rows[0][0] == "Reg ID" and len(reg_rows) == 3
+    emails = {row[3] for row in reg_rows[1:]}
+    assert emails == {"delegate1@example.com", "delegate2@example.com"}
+
+    allot_rows = list(wb["Allotments & Attendance"].iter_rows(values_only=True))
+    assert allot_rows[0][-2:] == ("Present (Y/N)", "Remarks")
+    assert len(allot_rows) == 2
+    assert allot_rows[1][2] == "Delegate 1" and allot_rows[1][7] == "Lok Sabha"
+    assert allot_rows[1][8] == "Rahul Gandhi" and allot_rows[1][-2:] == (None, None)
+
+    ca_rows = list(wb["Campus Ambassadors"].iter_rows(values_only=True))
+    assert len(ca_rows) == 2 and ca_rows[1][3] == "Amb One"
+
+    summary_rows = list(wb["Summary"].iter_rows(values_only=True))
+    summary = {row[0]: row[1] for row in summary_rows if row and row[0]}
+    assert summary["Total registrations"] == 2
+    assert summary["Payment verified"] == 1
+    assert summary["Allotted"] == 1
+    assert summary["Campus ambassador applications"] == 1
+    assert summary["Fully registered (verified + allotted)"] == 1
 
 
 async def test_email_test_and_log(client):

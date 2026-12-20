@@ -29,15 +29,21 @@ const PAYMENT_STATUS_LABELS = {
 const fmt = (iso) =>
   iso ? new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
-const downloadCsv = (filename, headers, rows) => {
-  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = [headers, ...rows].map((r) => r.map(esc).join(",")).join("\n");
-  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+const saveBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   URL.revokeObjectURL(url);
+};
+
+const downloadCsv = (filename, headers, rows) => {
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [headers, ...rows].map((r) => r.map(esc).join(",")).join("\n");
+  saveBlob(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), filename);
 };
 
 // Minimal RFC4180-style CSV reader (comma separated, quoted cells, CRLF safe).
@@ -111,6 +117,7 @@ export default function Admin() {
   const [paymentsFilter, setPaymentsFilter] = useState("all");
   const [, setPaymentsLoading] = useState(false);
   const [paymentsStats, setPaymentsStats] = useState({ total: 0, pending: 0, verified: 0, rejected: 0 });
+  const [exporting, setExporting] = useState("");
 
   // Registrations search/filter and selection
   const [regSearch, setRegSearch] = useState("");
@@ -262,6 +269,26 @@ export default function Admin() {
   const fail = (err, fallback) => {
     setPfNotice("");
     setPfError(errorDetail(err, fallback));
+  };
+
+  const downloadAdminExport = async (format) => {
+    setExporting(format);
+    try {
+      const response = await axios.get(`${API}/admin/registrations.${format}`, {
+        headers: { "x-admin-key": key },
+        responseType: "blob",
+      });
+      const stamp = new Date().toISOString().slice(0, 10);
+      const filename = format === "xlsx"
+        ? `kvamun-2027-master-export-${stamp}.xlsx`
+        : `kvamun-2027-registrations-${stamp}.csv`;
+      saveBlob(response.data, filename);
+      flash(format === "xlsx" ? "Excel workbook downloaded." : "Registrations CSV downloaded.");
+    } catch (err) {
+      fail(err, format === "xlsx" ? "Could not download the Excel workbook" : "Could not download the CSV");
+    } finally {
+      setExporting("");
+    }
   };
 
   const startEdit = (portfolio) => {
@@ -886,13 +913,25 @@ export default function Admin() {
       <div className="max-w-7xl mx-auto" data-testid="admin-dashboard">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-3xl font-bold text-[#0B3D66]">KVAMUN 2027 — Admin</h1>
-          <button
-            data-testid="admin-refresh-btn"
-            onClick={() => { load(key); loadPortfolios(key); }}
-            className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B3D66] hover:border-[#5E9E22] transition-colors"
-          >
-            <RefreshCw className="h-4 w-4" /> Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="admin-export-excel"
+              onClick={() => downloadAdminExport("xlsx")}
+              disabled={exporting === "xlsx"}
+              className="inline-flex items-center gap-2 rounded-full bg-[#5E9E22] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#4E861C] disabled:opacity-60"
+            >
+              {exporting === "xlsx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Download Excel
+            </button>
+            <button
+              data-testid="admin-refresh-btn"
+              onClick={() => { load(key); loadPortfolios(key); }}
+              className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B3D66] hover:border-[#5E9E22] transition-colors"
+            >
+              <RefreshCw className="h-4 w-4" /> Refresh
+            </button>
+          </div>
         </div>
 
         {(pfError || pfNotice) && (
@@ -1681,16 +1720,35 @@ export default function Admin() {
                 ))}
               </div>
 
-              {/* CSV Export */}
-              <button
-                onClick={() => {
-                  window.location.href = `${API}/admin/registrations.csv`;
-                }}
-                data-testid="admin-export-payments-csv"
-                className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B3D66] transition-colors hover:border-[#5E9E22]"
-              >
-                <Download className="h-4 w-4" /> Export Registrations CSV
-              </button>
+              {/* Exports */}
+              <div className="mb-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => downloadAdminExport("xlsx")}
+                    disabled={exporting === "xlsx"}
+                    data-testid="admin-export-payments-xlsx"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#5E9E22] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#4E861C] disabled:opacity-60"
+                  >
+                    {exporting === "xlsx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                    Download Excel Workbook
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadAdminExport("csv")}
+                    disabled={exporting === "csv"}
+                    data-testid="admin-export-payments-csv"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B3D66] transition-colors hover:border-[#5E9E22] disabled:opacity-60"
+                  >
+                    {exporting === "csv" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                    Export Registrations CSV
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-[#4A4E69]">
+                  Excel includes Summary, Registrations, Allotments &amp; Attendance (with blank Present / Remarks
+                  columns for check-in) and Campus Ambassadors sheets.
+                </p>
+              </div>
 
               {/* Payments Table */}
               <div className="overflow-x-auto rounded-lg border border-[#E5E5E5] bg-white">

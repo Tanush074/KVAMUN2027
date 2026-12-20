@@ -44,9 +44,10 @@ Test your email setup any time: `cd backend && python check_email.py you@example
 ## Going live checklist
 `ADMIN_KEY` 16+ random chars · `KVA_ACCESS_CODE` set · `CORS_ORIGINS` = your site URL · `SITE_URL` = your public
 URL · `DB_NAME` = the real one · email configured and tested (SMTP App Password or Brevo API key) · Atlas network access allows your server
-· back up the database before the event (Admin → Registrations → CSV export is a quick extra copy).
+· back up the database before the event (Admin → Download Excel gives a full multi-sheet workbook:
+Summary, Registrations, Allotments & Attendance, and Campus Ambassadors; CSV export is also available).
 The server prints warnings at startup for anything above that is missing.
 
 ## Automated tests
-`cd backend && pip install -r requirements-dev.txt && pytest` — 45 tests covering registration, KVA/discount
-rules, payments, allotment capacity, admin security, email, and site serving (no real database or email needed).
+`cd backend && pip install -r requirements-dev.txt && pytest` — 52 tests covering registration, KVA/discount
+rules, payments, allotment capacity, admin security, CSV/Excel exports, email, and site serving (no real database or email needed).
