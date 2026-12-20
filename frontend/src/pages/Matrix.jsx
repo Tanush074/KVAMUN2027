@@ -242,7 +242,7 @@ export default function Matrix() {
         </div>
 
         <p className="mt-10 text-center text-xs text-[#4A4E69]">
-          Availability is live, but final allotment is by the Executive Board.
+          Availability is live, but final allotment is by the Secretariat.
         </p>
       </main>
 

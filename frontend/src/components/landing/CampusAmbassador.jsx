@@ -15,8 +15,8 @@ const inputCls =
 const perks = [
   {
     icon: Users,
-    title: "10 Delegates = Free Delegation",
-    text: "Bring 10 delegates from your school and your own delegation fee is waived entirely.",
+    title: "8 Delegates = Free Delegation",
+    text: "Bring 8 delegates from your school and your own delegation fee is waived entirely.",
   },
   {
     icon: Trophy,
@@ -77,8 +77,8 @@ export const CampusAmbassador = () => {
           <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#0B3D66] tracking-tight max-w-2xl">
             Lead your campus to the podium
           </h2>
-          <p className="mt-4 text-sm sm:text-base text-[#4A4E69]">
-            For CA applications, contact{" "}
+          <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base text-[#4A4E69]">
+            <span>For CA applications, contact</span>
             <a
               data-testid="ca-contact-link"
               href={site.waBase}
@@ -87,6 +87,16 @@ export const CampusAmbassador = () => {
               className="inline-flex items-center gap-1 font-semibold text-[#5E9E22] hover:text-[#4E861C] transition-colors"
             >
               <MessageCircle className="h-4 w-4" /> Vaishnavi Mishra — +91 91795 83102
+            </a>
+            <span>or</span>
+            <a
+              data-testid="ca-contact-link-2"
+              href="https://wa.me/919752392370"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#5E9E22] hover:text-[#4E861C] transition-colors"
+            >
+              <MessageCircle className="h-4 w-4" /> Sandeepan Chakraborty — +91 97523 92370
             </a>
           </p>
         </Reveal>

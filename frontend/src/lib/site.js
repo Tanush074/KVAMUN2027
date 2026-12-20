@@ -12,15 +12,15 @@ export const API = `${BACKEND}/api`;
 // The real values come from backend/.env — change them there, not here.
 const FALLBACK = {
   base_fee: 1199,
-  kva_fee: 799,
+  kva_fee: 999,
   fee_label: "Early Bird",
   upi_id: "",
   upi_payee_name: "",
   whatsapp_number: "919179583102",
   contact_email: "support@kvamun.com",
-  event_dates: "24th\u201325th April 2027",
+  event_dates: "17th-18th April 2027 (Tentative)",
   event_venue: "Kaanger Valley Academy, Raipur",
-  event_start: "2027-04-24T09:00:00+05:30",
+  event_start: "2027-04-17T09:00:00+05:30",
 };
 
 export const useSiteConfig = () => {

@@ -60,14 +60,14 @@ def _highlight_card(ctx):
             f'<tr><td style="padding:18px 22px;"><div style="font-family:{FONT};font-size:11px;letter-spacing:2px;color:{BLUE};font-weight:700;">YOUR PREFERENCES</div>'
             f'<div style="font-family:{SERIF};font-size:20px;color:{NAVY};font-weight:700;margin:6px 0 8px;">{e(comm or "")}</div>'
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>'
-            f'<div style="font-size:11px;color:{MUTED};margin-top:8px;">Final allotment is by the Executive Board.</div></td></tr></table>')
+            f'<div style="font-size:11px;color:{MUTED};margin-top:8px;">Final allotment is by the Secretariat.</div></td></tr></table>')
 
 
 def _next_steps(kind):
     steps = {
         "registration_received": ["Pay the exact amount shown on your registration (the paise help us match your payment).",
                                   "Submit your 12-digit UTR on the website.",
-                                  "We verify it, then the Executive Board allots your portfolio. You'll get a confirmation email."],
+                                  "We verify it, then the Secretariat allots your portfolio. You'll get a confirmation email."],
         "allotment_confirmed": ["Read your committee's background guide (shared soon).",
                                 "Research your portfolio's stance on the agenda.",
                                 "Keep your Registration ID handy for check-in."],
@@ -104,7 +104,7 @@ def render_email(kind, *, site_url, name, reg_id, wa_number="919179583102", **ct
                   f'<tr><td style="background:#FEF2F2;border-left:4px solid {RED};padding:12px 16px;font-size:14px;color:{TEXT};">'
                   f'<strong>Note from the team:</strong> {e(ctx["reason"])}</td></tr></table>')
     card = _highlight_card(ctx) if kind in ("allotment_confirmed", "registration_received") else ""
-    when = e(ctx.get("event_dates", "24th-25th April 2027"))
+    when = e(ctx.get("event_dates", "17th-18th April 2027 (Tentative)"))
     where = e(ctx.get("venue", "Kaanger Valley Academy, Raipur"))
     if cta:
         cta_html = (f'<tr><td style="padding:26px 32px 10px;">{_button(link, cta, GREEN if kind == "allotment_confirmed" else BLUE)}'

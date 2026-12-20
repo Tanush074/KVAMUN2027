@@ -56,7 +56,7 @@ def _env_int(name: str, default: int) -> int:
 # ---------------- Configuration (everything below is editable from backend/.env) ----------------
 # Fees (INR)
 BASE_FEE = _env_int("BASE_FEE", 1199)
-KVA_FEE = _env_int("KVA_FEE", 799)
+KVA_FEE = _env_int("KVA_FEE", 999)
 FEE_LABEL = _env("FEE_LABEL", "Early Bird")
 
 # Access
@@ -95,9 +95,9 @@ EMAIL_LOGO_PATH = (
 
 # Event details used in emails and on the website
 SITE_URL = _env("SITE_URL", "http://localhost:3000").rstrip("/")
-EVENT_DATES = _env("EVENT_DATES", "24th-25th April 2027")
+EVENT_DATES = _env("EVENT_DATES", "17th-18th April 2027 (Tentative)")
 EVENT_VENUE = _env("EVENT_VENUE", "Kaanger Valley Academy, Raipur")
-EVENT_START = _env("EVENT_START", "2027-04-24T09:00:00+05:30")  # drives the countdown timer
+EVENT_START = _env("EVENT_START", "2027-04-17T09:00:00+05:30")  # drives the countdown timer
 
 # Optional: serve the built React app from this same server (one URL for everything).
 FRONTEND_BUILD_DIR = Path(_env("FRONTEND_BUILD_DIR") or ROOT_DIR.parent / "frontend" / "build")
