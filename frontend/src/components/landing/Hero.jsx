@@ -119,7 +119,7 @@ export const Hero = ({ onRegister, onKvaRegister }) => {
             </a>
           </p>
           )}
-          <div className="kv-in mt-10 flex w-full max-w-md items-center justify-between gap-1 rounded-2xl bg-white/10 backdrop-blur-md px-4 py-4 border border-white/15 sm:mt-14 sm:w-auto sm:max-w-none sm:justify-start sm:gap-8 sm:px-8 sm:py-5" style={{ "--d": "600ms" }}>
+          <div className="kv-in mt-10 flex w-full max-w-md items-center justify-between gap-1 rounded-2xl bg-white/10 backdrop-blur-md px-4 py-4 border border-white/15 sm:mt-14 sm:inline-flex sm:w-auto sm:max-w-none sm:justify-start sm:gap-8 sm:px-8 sm:py-5" style={{ "--d": "600ms" }}>
             {cd.live ? (
               <>
                 <CountUnit value={cd.days} label="days" />
