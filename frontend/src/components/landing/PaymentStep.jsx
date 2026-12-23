@@ -21,7 +21,7 @@ export const PaymentStep = ({ reg }) => {
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState(reg.payment_status || "unpaid");
 
-  const amount = reg.pay_amount || `${reg.fee_due}.00`;
+  const amount = Math.round(Number(reg.amount_due ?? reg.fee_due ?? 0));
   const upiLink = info.upi_id
     ? `upi://pay?pa=${encodeURIComponent(info.upi_id)}&pn=${encodeURIComponent(info.upi_payee_name)}` +
       `&am=${amount}&cu=INR&tn=${encodeURIComponent(`KVAMUN2027 ${reg.id}`)}`
@@ -118,9 +118,9 @@ export const PaymentStep = ({ reg }) => {
 
       <div className="mt-8 grid md:grid-cols-2 gap-8 items-start">
         <div className="rounded-lg bg-[#F4F9F9] border border-[#E5E5E5] p-5 text-center">
-          <p className="text-xs uppercase tracking-widest text-[#4A4E69]">Step 1 &middot; Pay exactly</p>
+          <p className="text-xs uppercase tracking-widest text-[#4A4E69]">Step 1 &middot; Pay</p>
           <p className="font-display text-4xl font-bold text-[#0B3D66] mt-1">&#8377;{amount}</p>
-          <p className="text-xs text-[#4A4E69] mt-1">The paise help us match your payment - please don&rsquo;t round it.</p>
+          <p className="text-xs text-[#4A4E69] mt-1">Pay this amount using the QR code or UPI ID below.</p>
           {upiLink && (
             <div className="mx-auto mt-4 w-fit rounded-md bg-white border border-[#E5E5E5] p-2" aria-label="UPI QR code">
               <QRCodeSVG value={upiLink} size={200} marginSize={1} />

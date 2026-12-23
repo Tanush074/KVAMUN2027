@@ -31,11 +31,13 @@ async def test_register_ok_and_email_sent(client, sent_emails):
     r = await client.post("/api/registrations", json=reg_payload(1))
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["fee_due"] == 1000 and body["pay_amount"] == "1000.01"
+    assert body["fee_due"] == 1000 and body["amount_due"] == 1000
+    assert "pay_amount" not in body
     assert body["payment_status"] == "unpaid"
     await asyncio.sleep(0.05)
     assert len(sent_emails) == 1 and sent_emails[0]["to"] == "delegate1@example.com"
     assert "Registration received" in sent_emails[0]["subject"]
+    assert "paise" not in sent_emails[0]["text"].lower()
 
 
 async def test_terms_required(client):
@@ -64,11 +66,10 @@ async def test_backup_committee_rules(client):
     assert r.status_code == 400  # same as first committee
 
 
-async def test_unique_paise_per_registration(client):
-    amounts = []
-    for n in range(1, 6):
-        amounts.append((await client.post("/api/registrations", json=reg_payload(n))).json()["pay_amount"])
-    assert len(set(amounts)) == 5
+async def test_same_whole_rupee_fee_for_all_registrations(client):
+    bodies = [(await client.post("/api/registrations", json=reg_payload(n))).json() for n in range(1, 6)]
+    assert all(b["fee_due"] == 1000 and b["amount_due"] == 1000 for b in bodies)
+    assert all("pay_amount" not in b for b in bodies)
 
 
 async def test_registration_ids_are_short_and_random(client):
@@ -79,11 +80,13 @@ async def test_registration_ids_are_short_and_random(client):
     assert first["id"] != second["id"]
 
 
-async def test_paise_freed_after_verification(client):
+async def test_status_lookup_returns_whole_fee(client):
     first = (await client.post("/api/registrations", json=reg_payload(1))).json()
-    await client.post(f"/api/admin/payments/{first['id']}/verify", json={}, headers=ADMIN)
-    second = (await client.post("/api/registrations", json=reg_payload(2))).json()
-    assert second["pay_amount"] == first["pay_amount"]  # reusable once the first is verified
+    status = (await client.post("/api/status/lookup", json={
+        "email": "delegate1@example.com", "registration_id": first["id"],
+    })).json()
+    assert status["fee_due"] == 1000 and status["amount_due"] == 1000
+    assert "pay_amount" not in status
 
 
 async def test_waitlist_when_single_slot_already_requested(client):
@@ -304,6 +307,7 @@ async def test_csv_export(client):
     await _register(client)
     r = await client.get("/api/admin/registrations.csv", headers=ADMIN)
     assert r.status_code == 200 and "delegate1@example.com" in r.text and r.text.startswith("id,created_at")
+    assert "pay_amount" not in r.text.splitlines()[0]
 
 
 async def test_excel_export_contains_registrations_allotments_and_cas(client):
@@ -331,6 +335,7 @@ async def test_excel_export_contains_registrations_allotments_and_cas(client):
 
     reg_rows = list(wb["Registrations"].iter_rows(values_only=True))
     assert reg_rows[0][0] == "Reg ID" and len(reg_rows) == 3
+    assert "Pay Amount" not in reg_rows[0]
     emails = {row[3] for row in reg_rows[1:]}
     assert emails == {"delegate1@example.com", "delegate2@example.com"}
 

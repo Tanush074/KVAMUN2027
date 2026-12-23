@@ -65,7 +65,7 @@ def _highlight_card(ctx):
 
 def _next_steps(kind):
     steps = {
-        "registration_received": ["Pay the exact amount shown on your registration (the paise help us match your payment).",
+        "registration_received": ["Pay the amount shown on your registration using the UPI QR code or UPI ID.",
                                   "Submit your 12-digit UTR on the website.",
                                   "We verify it, then the Secretariat allots your portfolio. You'll get a confirmation email."],
         "allotment_confirmed": ["Read your committee's background guide (shared soon).",

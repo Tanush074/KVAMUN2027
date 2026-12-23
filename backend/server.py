@@ -361,7 +361,6 @@ class Registration(BaseModel):
     # Payment fields (Phase 3)
     payment_status: str = "unpaid"  # unpaid | pending_verification | verified | rejected
     amount_due: int = BASE_FEE
-    pay_amount: Optional[str] = None  # unique amount like "1199.01" to avoid duplicate UTRs
     utr: Optional[str] = None  # UPI transaction reference (12 digits)
     payment_screenshot_url: Optional[str] = None
     payment_submitted_at: Optional[datetime] = None
@@ -517,28 +516,6 @@ def _kva_code_ok(code: Optional[str]) -> bool:
 _registration_lock = asyncio.Lock()
 
 
-async def _unique_pay_amount(fee: int) -> str:
-    """Fee + a unique paise suffix (e.g. 1199.07) so each payment can be matched in the bank statement.
-
-    Only registrations that are still waiting to be matched hold on to their paise value; once a
-    payment is verified its value is free again, so more than 99 delegates can register over time.
-    """
-    if fee <= 0:
-        return "0.00"
-    used = {
-        d.get("pay_amount")
-        async for d in db.registrations.find(
-            {"amount_due": fee, "payment_status": {"$ne": "verified"}}, {"_id": 0, "pay_amount": 1}
-        )
-    }
-    for paise in range(1, 100):
-        candidate = f"{fee}.{paise:02d}"
-        if candidate not in used:
-            return candidate
-    logging.getLogger(__name__).warning("All 99 paise values for Rs %s are in use; admin must match by UTR", fee)
-    return f"{fee}.00"
-
-
 @api_router.post("/registrations", response_model=Registration)
 async def create_registration(input: RegistrationCreate, background_tasks: BackgroundTasks):
     if not input.agreed_to_terms:
@@ -584,7 +561,6 @@ async def create_registration(input: RegistrationCreate, background_tasks: Backg
             discount_applied=discount,
             fee_due=fee,
             amount_due=fee,
-            pay_amount=await _unique_pay_amount(fee),
             terms_accepted_at=datetime.now(timezone.utc),
         )
         doc = reg.model_dump()
@@ -953,7 +929,7 @@ def _send_templated_email(
             name=reg.get("full_name") or extra.get("name") or "Delegate",
             reg_id=reg.get("id") or extra.get("reg_id") or "",
             wa_number=WHATSAPP_NUMBER,
-            amount=extra.get("amount") or reg.get("pay_amount") or reg.get("amount_due") or reg.get("fee_due"),
+            amount=extra.get("amount") or reg.get("amount_due") or reg.get("fee_due"),
             committee_preference=reg.get("committee_preference"),
             portfolio_preference=reg.get("portfolio_preference"),
             portfolio_preference_alt=reg.get("portfolio_preference_alt"),
@@ -1726,7 +1702,7 @@ async def admin_export_registrations_csv(request: Request):
         "institution", "referred_by", "committee_preference", "portfolio_preference",
         "portfolio_preference_alt", "committee_preference_2", "portfolio_preference_2",
         "discount_code", "discount_applied", "fee_due", "amount_due", "is_kva",
-        "payment_status", "utr", "pay_amount", "payment_screenshot_url",
+        "payment_status", "utr", "payment_screenshot_url",
         "payment_submitted_at", "verified_at", "verified_by", "reject_reason", "waitlist",
         "allotted_committee", "allotted_portfolio", "allotment_status", "allotted_at",
         "allotted_by", "allotment_note", "fully_registered",
@@ -1755,7 +1731,6 @@ async def admin_export_registrations_csv(request: Request):
             r.get("is_kva", False),
             r.get("payment_status", ""),
             r.get("utr", ""),
-            r.get("pay_amount", ""),
             r.get("payment_screenshot_url", ""),
             r.get("payment_submitted_at", ""),
             r.get("verified_at", ""),
@@ -1843,7 +1818,6 @@ async def status_lookup(input: StatusLookup, request: Request):
         "portfolio_preference_2": reg.get("portfolio_preference_2"),
         "fee_due": reg.get("fee_due", BASE_FEE),
         "amount_due": reg.get("amount_due", BASE_FEE),
-        "pay_amount": reg.get("pay_amount"),
         "payment_status": reg.get("payment_status", "unpaid"),
         "utr": reg.get("utr"),
         "payment_screenshot_url": reg.get("payment_screenshot_url"),

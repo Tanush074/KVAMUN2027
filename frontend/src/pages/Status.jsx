@@ -281,7 +281,7 @@ export default function Status() {
               full_name: result.full_name,
               email: result.email,
               fee_due: result.fee_due,
-              pay_amount: result.pay_amount,
+              amount_due: result.amount_due,
               committee_preference: result.committee_preference,
               payment_status: result.payment_status,
               reject_reason: result.reject_reason,
