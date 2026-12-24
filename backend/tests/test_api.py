@@ -401,6 +401,44 @@ async def test_smtp_send_runs_off_the_event_loop(client, monkeypatch):
     assert seen["thread"] is not threading.main_thread()
 
 
+async def test_email_templates_match_registration_form_wording():
+    ctx = {
+        "site_url": "https://www.kvamun.com",
+        "name": "Test Delegate",
+        "reg_id": "KV27-ABC234",
+        "committee_preference": "United Nations Security Council",
+        "portfolio_preference": "India",
+        "portfolio_preference_alt": "France",
+        "committee_preference_2": "Lok Sabha",
+        "portfolio_preference_2": "Rahul Gandhi",
+        "amount": 1199,
+    }
+    _, received_html, received_text = server.render_email("registration_received", **ctx)
+    for label in (
+        "Committee preference 1", "Portfolio preference 1", "Portfolio preference 2",
+        "Committee preference 2", "Portfolio preference",
+    ):
+        assert label in received_html
+        assert label in received_text
+    assert "First preference" in received_html and "Second preference" in received_html
+    assert "2nd committee" not in received_html and "Backup" not in received_html
+    assert "India" in received_html and "France" in received_html and "Rahul Gandhi" in received_html
+
+    _, confirmed_html, confirmed_text = server.render_email(
+        "allotment_confirmed", **ctx,
+        allotted_committee="United Nations Security Council", allotted_portfolio="India",
+    )
+    assert "YOUR ALLOTMENT" in confirmed_html
+    assert "Allotted portfolio" in confirmed_html and "Committee" in confirmed_html
+    assert "Allotment: India (United Nations Security Council)" in confirmed_text
+
+    _, rejected_html, rejected_text = server.render_email(
+        "payment_rejected", **ctx, reason="The UTR could not be matched.",
+    )
+    assert "Committee preferences" in rejected_html and "First preference" in rejected_html
+    assert "Note from the team" in rejected_html and "The UTR could not be matched." in rejected_text
+
+
 # ---------- Brevo HTTPS email provider ----------
 def _brevo_env(monkeypatch, **over):
     values = {

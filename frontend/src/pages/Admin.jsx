@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   Lock, Loader2, RefreshCw, Users, Megaphone, Download, Plus, Trash2,
   Pencil, Save, X, FileDown, Upload, Image, Search,
-  Mail, Send, ChevronRight, Filter,
+  Mail, Send, ChevronRight, Filter, Info,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1847,97 +1847,130 @@ export default function Admin() {
 
           <TabsContent value="allotment">
             <div className="mt-8" data-testid="admin-allotment">
+              <div className="mb-6">
+                <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#5E9E22]">
+                  KVAMUN 2027
+                </p>
+                <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-[#0B3D66] sm:text-4xl">
+                  Portfolio allotment
+                </h2>
+                <p className="mt-2 max-w-2xl text-sm text-[#4A4E69] sm:text-base">
+                  Select a verified delegate, quick-pick from their preferences, or allot any available
+                  portfolio manually.
+                </p>
+              </div>
+
               {/* Stats strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                <div className="rounded-lg bg-white p-6 border border-[#E5E5E5]">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69]">Verified</p>
-                  <p className="text-2xl font-bold text-[#0B3D66]">{allotmentStats?.payment_verified ?? "—"}</p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4A4E69]">Verified</p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#0B3D66]">
+                    {allotmentStats?.payment_verified ?? "—"}
+                  </p>
                 </div>
-                <div className="rounded-lg bg-white p-6 border border-[#E5E5E5]">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69]">Allotted</p>
-                  <p className="text-2xl font-bold text-[#5E9E22]">{allotmentStats?.allotted ?? "—"}</p>
+                <div className="rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4A4E69]">Allotted</p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#5E9E22]">
+                    {allotmentStats?.allotted ?? "—"}
+                  </p>
                 </div>
-                <div className="rounded-lg bg-white p-6 border border-[#E5E5E5]">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69]">Awaiting</p>
-                  <p className="text-2xl font-bold text-[#B45309]">{allotmentStats?.awaiting ?? "—"}</p>
+                <div className="rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4A4E69]">Awaiting</p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#B45309]">
+                    {allotmentStats?.awaiting ?? "—"}
+                  </p>
                 </div>
-                <div className="rounded-lg bg-white p-6 border border-[#E5E5E5]">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69]">Waitlisted</p>
-                  <p className="text-2xl font-bold text-[#DC2626]">{allotmentStats?.waitlisted ?? "—"}</p>
+                <div className="rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4A4E69]">Waitlisted</p>
+                  <p className="mt-2 font-display text-3xl font-bold text-[#DC2626]">
+                    {allotmentStats?.waitlisted ?? "—"}
+                  </p>
                 </div>
               </div>
 
-              {/* Filter row */}
-              <div className="flex flex-wrap gap-3 items-end mb-4">
-                <div className="min-w-[150px]">
-                  <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Status</label>
-                  <Select value={allotmentFilter} onValueChange={setAllotmentFilter} className="w-full">
-                    <SelectTrigger className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66]">
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-white">
-                      <SelectItem value="awaiting">Awaiting Allotment</SelectItem>
-                      <SelectItem value="allotted">Allotted</SelectItem>
-                      <SelectItem value="all">All Verified</SelectItem>
-                    </SelectContent>
-                  </Select>
+              {/* Filter card */}
+              <section className="mt-6 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)] sm:p-8">
+                <h3 className="font-display text-2xl font-bold text-[#0B3D66]">Find a delegate</h3>
+                <p className="mt-1 text-sm text-[#4A4E69]">
+                  Filter verified registrations by status, committee, or search.
+                </p>
+                <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[160px_220px_minmax(220px,1fr)_auto] xl:items-end">
+                  <div className="space-y-2">
+                    <label className="block text-sm font-medium text-[#0B3D66]">Status</label>
+                    <Select value={allotmentFilter} onValueChange={setAllotmentFilter} className="w-full">
+                      <SelectTrigger className="h-12 bg-white border-[#E5E5E5] text-[#0B3D66] focus:ring-[#5E9E22]">
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-white">
+                        <SelectItem value="awaiting">Awaiting Allotment</SelectItem>
+                        <SelectItem value="allotted">Allotted</SelectItem>
+                        <SelectItem value="all">All Verified</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="block text-sm font-medium text-[#0B3D66]">Committee</label>
+                    <Select value={allotmentCommittee} onValueChange={setAllotmentCommittee} className="w-full">
+                      <SelectTrigger className="h-12 bg-white border-[#E5E5E5] text-[#0B3D66] focus:ring-[#5E9E22]">
+                        <SelectValue placeholder="All committees" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-white">
+                        <SelectItem value="all">All</SelectItem>
+                        {allotmentCommittees.map((c) => (
+                          <SelectItem key={c} value={c}>{c}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="block text-sm font-medium text-[#0B3D66]">Search</label>
+                    <Input
+                      placeholder="Name, email, ID, institution…"
+                      value={allotmentSearch}
+                      onChange={(e) => setAllotmentSearch(e.target.value)}
+                      className="h-12 bg-white border-[#E5E5E5] text-[#0B3D66] placeholder:text-[#4A4E69]/50 focus-visible:ring-[#5E9E22] pl-9 pr-4"
+                      leftIcon={<Search className="h-4 w-4 text-[#4A4E69]" />}
+                    />
+                  </div>
+                  <button
+                    onClick={loadAllotmentQueue}
+                    disabled={allotmentLoading}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#5E9E22] px-7 text-sm font-semibold text-white transition-all duration-300 hover:bg-[#4E861C] disabled:opacity-50"
+                  >
+                    {allotmentLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Filter className="h-4 w-4" />} Apply
+                  </button>
                 </div>
-                <div className="min-w-[180px]">
-                  <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Committee</label>
-                  <Select value={allotmentCommittee} onValueChange={setAllotmentCommittee} className="w-full">
-                    <SelectTrigger className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66]">
-                      <SelectValue placeholder="All committees" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-white">
-                      <SelectItem value="all">All</SelectItem>
-                      {allotmentCommittees.map((c) => (
-                        <SelectItem key={c} value={c}>{c}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex-1 min-w-[200px]">
-                  <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Search</label>
-                  <Input
-                    placeholder="Name, email, ID, institution…"
-                    value={allotmentSearch}
-                    onChange={(e) => setAllotmentSearch(e.target.value)}
-                    className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66] pl-9 pr-4"
-                    leftIcon={<Search className="h-4 w-4 text-[#4A4E69]" />}
-                  />
-                </div>
-                <button
-                  onClick={loadAllotmentQueue}
-                  disabled={allotmentLoading}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#1D9BD8] px-5 py-2.5 text-sm font-semibold text-white transition-all duration-300 hover:bg-[#1283BC] disabled:opacity-50"
-                >
-                  {allotmentLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Filter className="h-4 w-4" />} Apply
-                </button>
-              </div>
+              </section>
 
               {allotmentError && (
-                <p data-testid="allotment-error" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{allotmentError}</p>
+                <p data-testid="allotment-error" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{allotmentError}</p>
               )}
               {allotmentNotice && (
-                <p data-testid="allotment-notice" className="mb-4 rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{allotmentNotice}</p>
+                <p data-testid="allotment-notice" className="mt-4 rounded-xl border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{allotmentNotice}</p>
               )}
 
               {/* Two columns */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 min-h-[400px]">
+              <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
                 {/* LEFT: delegate list */}
-                <div className="rounded-lg border border-[#E5E5E5] bg-white p-4 flex flex-col">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-display text-lg font-bold text-[#0B3D66]">
-                      Delegates <span className="font-body text-sm font-medium text-[#4A4E69]">({allotmentQueue.length})</span>
-                    </h3>
+                <div className="flex flex-col rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)] lg:col-span-5">
+                  <div className="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-display text-2xl font-bold text-[#0B3D66]">
+                        Delegates{" "}
+                        <span className="font-body text-sm font-medium text-[#4A4E69]">({allotmentQueue.length})</span>
+                      </h3>
+                      <p className="mt-1 text-sm text-[#4A4E69]">Verified registrations ready for allotment.</p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5">
+                  <div className="max-h-[46rem] flex-1 min-h-0 space-y-2 overflow-y-auto pr-1">
                     {allotmentLoading ? (
-                      <div className="py-4 text-center text-sm text-[#4A4E69]">
-                        <Loader2 className="h-4 w-4 animate-spin mr-1" /> Loading…
+                      <div className="py-6 text-center text-sm text-[#4A4E69]">
+                        <Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Loading…
                       </div>
                     ) : allotmentQueue.length === 0 ? (
-                      <p className="py-4 text-center text-sm text-[#4A4E69]">No delegates match the filters.</p>
+                      <div className="rounded-xl border border-dashed border-[#A8D58A]/60 bg-[#EAF5E4] px-4 py-5 text-center text-sm text-[#0B3D66]">
+                        No delegates match the filters.
+                      </div>
                     ) : (
                       allotmentQueue.map((reg) => {
                         const isAllotted = reg.allotment_status === "allotted";
@@ -1947,22 +1980,27 @@ export default function Admin() {
                             ? "bg-[#DC2626]/10 text-[#991B1B] border-[#DC2626]/30"
                             : "bg-[#F4F9F9] text-[#4A4E69] border border-[#E5E5E5]";
                         const badgeText = isAllotted ? "Allotted" : reg.waitlist ? "Waitlisted" : "Verified";
+                        const selected = selectedReg?.id === reg.id;
                         return (
                           <button
                             key={reg.id}
                             onClick={() => selectDelegate(reg)}
                             data-testid={`allotment-delegate-${reg.id}`}
-                            className={`w-full flex items-center gap-3 rounded-lg border border-transparent p-3 text-left transition-colors hover:border-[#E5E5E5]/50 hover:bg-[#F4F9F9] ${selectedReg?.id === reg.id ? "border-[#5E9E22] bg-[#5E9E22]/5" : ""}`}
+                            className={`flex w-full items-center gap-3 rounded-xl border p-4 text-left transition-all ${
+                              selected
+                                ? "border-[#5E9E22] bg-[#EAF5E4] shadow-[0_4px_14px_rgba(94,158,34,0.12)]"
+                                : "border-[#E5E5E5] bg-white hover:border-[#A8D58A] hover:bg-[#F4F9F9]"
+                            }`}
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between">
-                                <span className="font-medium text-[#0B3D66]">{reg.full_name}</span>
-                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${badge}`}>{badgeText}</span>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate font-semibold text-[#0B3D66]">{reg.full_name}</span>
+                                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${badge}`}>{badgeText}</span>
                               </div>
-                              <div className="text-xs text-[#4A4E69] truncate">{reg.email}</div>
-                              <div className="text-xs text-[#4A4E69] truncate">{reg.institution || "—"} · {reg.referred_by || "—"}</div>
+                              <div className="mt-1 truncate text-xs text-[#4A4E69]">{reg.email}</div>
+                              <div className="truncate text-xs text-[#4A4E69]">{reg.institution || "—"} · {reg.referred_by || "—"}</div>
                             </div>
-                            <ChevronRight className="h-4 w-4 text-[#4A4E69]/40" />
+                            <ChevronRight className={`h-4 w-4 shrink-0 ${selected ? "text-[#5E9E22]" : "text-[#4A4E69]/40"}`} />
                           </button>
                         );
                       })
@@ -1971,93 +2009,129 @@ export default function Admin() {
                 </div>
 
                 {/* RIGHT: selected delegate panel */}
-                <div className="rounded-lg border border-[#E5E5E5] bg-white p-4 flex flex-col min-h-0">
+                <div className="flex min-h-0 flex-col rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)] sm:p-8 lg:col-span-7">
                   {!selectedReg ? (
-                    <div className="flex-1 flex items-center justify-center text-sm text-[#4A4E69]">Select a delegate from the left to allot a portfolio.</div>
+                    <div className="flex min-h-[24rem] flex-1 items-center justify-center rounded-xl border border-dashed border-[#A8D58A]/60 bg-[#EAF5E4] px-6 text-center text-sm text-[#0B3D66]">
+                      Select a delegate from the left to view their preferences and allot a portfolio.
+                    </div>
                   ) : (
-                    <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
+                    <div className="min-h-0 flex-1 space-y-6">
                       <div>
-                        <h3 className="font-display text-lg font-bold text-[#0B3D66]">{selectedReg.full_name}</h3>
-                        <div className="text-xs text-[#4A4E69] mb-1">{selectedReg.email}</div>
-                        <div className="text-xs text-[#4A4E69] truncate">{selectedReg.institution || "—"} · Referred by {selectedReg.referred_by || "—"}</div>
-                        <div className="mt-2 rounded-lg border border-[#E5E5E5] bg-[#F4F9F9] p-3">
-                          <div className="text-[10px] uppercase tracking-widest text-[#4A4E69] mb-1">Previous MUN Experience</div>
-                          <div className="text-sm text-[#0B3D66] whitespace-pre-line">
-                            {selectedReg.previous_mun_experience || "NA"}
-                          </div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#5E9E22]">
+                          Selected delegate
+                        </p>
+                        <h3 className="mt-1 font-display text-3xl font-bold text-[#0B3D66]">{selectedReg.full_name}</h3>
+                        <div className="mt-1 text-sm text-[#4A4E69]">{selectedReg.email}</div>
+                        <div className="text-sm text-[#4A4E69] truncate">
+                          {selectedReg.institution || "—"} · Referred by {selectedReg.referred_by || "—"}
                         </div>
-                        <div className="mt-2 flex gap-2">
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${selectedReg.payment_status === "verified" ? "bg-[#5E9E22]/10 text-[#3F7014] border-[#5E9E22]/30" : "bg-[#B45309]/10 text-[#92400E] border-[#B45309]/30"}`}>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                            selectedReg.payment_status === "verified"
+                              ? "bg-[#5E9E22]/10 text-[#3F7014] border-[#5E9E22]/30"
+                              : "bg-[#B45309]/10 text-[#92400E] border-[#B45309]/30"
+                          }`}>
                             {selectedReg.payment_status.replace("_", " ").toUpperCase()}
                           </span>
                           {selectedReg.agreed_to_terms && (
                             <span
                               data-testid="terms-accepted-badge"
                               title={selectedReg.terms_accepted_at || ""}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border bg-[#1D9BD8]/10 text-[#0B3D66] border-[#1D9BD8]/30"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#1D9BD8]/30 bg-[#1D9BD8]/10 px-2.5 py-1 text-xs font-semibold text-[#0B3D66]"
                             >
                               Terms accepted
                             </span>
                           )}
                           {selectedReg.allotment_status === "allotted" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border bg-[#5E9E22]/10 text-[#3F7014] border-[#5E9E22]/30">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-2.5 py-1 text-xs font-semibold text-[#3F7014]">
                               Allotted: {selectedReg.allotted_portfolio}
                             </span>
                           )}
                         </div>
+                        <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#A8D58A]/50 bg-[#EAF5E4] px-4 py-3">
+                          <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#5E9E22]" aria-hidden="true" />
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5E9E22]">
+                              Previous MUN experience
+                            </div>
+                            <div className="mt-1 whitespace-pre-line text-sm text-[#0B3D66]">
+                              {selectedReg.previous_mun_experience || "NA"}
+                            </div>
+                          </div>
+                        </div>
                       </div>
 
-                      <div className="pt-3 border-t border-[#E5E5E5]/50">
-                        <h4 className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-2">Quick pick</h4>
-                        <div className="flex flex-wrap gap-2">
+                      <div className="border-t border-[#E5E5E5] pt-5">
+                        <h4 className="font-display text-2xl font-bold text-[#0B3D66]">Delegate preferences</h4>
+                        <p className="mt-1 text-sm text-[#4A4E69]">
+                          Quick-pick a preference below to allot it instantly.
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-3">
                           {[
-                            { label: "1st", committee: selectedReg.committee_preference, portfolio: selectedReg.portfolio_preference },
-                            { label: "2nd", committee: selectedReg.committee_preference, portfolio: selectedReg.portfolio_preference_alt },
-                            { label: "Backup", committee: selectedReg.committee_preference_2, portfolio: selectedReg.portfolio_preference_2 },
+                            { key: "1st", group: "First preference · Portfolio 1", committee: selectedReg.committee_preference, portfolio: selectedReg.portfolio_preference },
+                            { key: "2nd", group: "First preference · Portfolio 2", committee: selectedReg.committee_preference, portfolio: selectedReg.portfolio_preference_alt },
+                            { key: "Backup", group: "Second preference", committee: selectedReg.committee_preference_2, portfolio: selectedReg.portfolio_preference_2 },
                           ].map((pref) => {
                             if (!pref.committee || !pref.portfolio) return null;
                             const avail = availabilityFor(pref.committee, pref.portfolio);
                             const alreadyHeld = selectedReg.allotment_status === "allotted"
                               && selectedReg.allotted_committee === pref.committee
                               && selectedReg.allotted_portfolio === pref.portfolio;
-                            let buttonClass, labelText, disabled;
+                            let buttonClass, statusText, statusClass, disabled;
                             if (alreadyHeld) {
-                              buttonClass = "bg-[#5E9E22] text-white";
-                              labelText = `${pref.label}: ${pref.portfolio} (held)`;
+                              buttonClass = "border-[#5E9E22] bg-[#5E9E22] text-white";
+                              statusText = "Currently allotted";
+                              statusClass = "bg-white/20 text-white";
                               disabled = true;
                             } else if (!avail) {
-                              buttonClass = "bg-[#F4F9F9] text-[#4A4E69] border border-[#E5E5E5]";
-                              labelText = `${pref.label}: ${pref.portfolio} — unknown`;
+                              buttonClass = "border-[#E5E5E5] bg-[#F4F9F9] text-[#0B3D66]";
+                              statusText = "Availability unknown";
+                              statusClass = "bg-white text-[#4A4E69] border border-[#E5E5E5]";
                               disabled = true;
                             } else if (avail.status !== "available" || (avail.slots === 1 && avail.remaining === 0 && !avail.held_by_this)) {
-                              buttonClass = "bg-[#F4F9F9] text-[#4A4E69] border border-[#E5E5E5]";
-                              labelText = `${pref.label}: ${pref.portfolio} — Taken`;
+                              buttonClass = "border-[#E5E5E5] bg-[#F4F9F9] text-[#0B3D66]";
+                              statusText = "Taken";
+                              statusClass = "bg-white text-[#4A4E69] border border-[#E5E5E5]";
                               disabled = true;
                             } else if (avail.slots === 1) {
-                              buttonClass = "bg-[#B45309]/10 text-[#92400E] border-[#B45309]/30";
-                              labelText = `${pref.label}: ${pref.portfolio} — Last slot`;
+                              buttonClass = "border-[#F0C36D] bg-[#FEF6E7] text-[#0B3D66]";
+                              statusText = "Last slot";
+                              statusClass = "bg-white/80 text-[#92400E]";
                               disabled = false;
                             } else {
-                              buttonClass = "bg-[#5E9E22]/10 text-[#3F7014] border-[#5E9E22]/30";
-                              labelText = `${pref.label}: ${pref.portfolio} — ${avail.remaining} left`;
+                              buttonClass = "border-[#A8D58A] bg-[#EAF5E4] text-[#0B3D66]";
+                              statusText = `${avail.remaining} left`;
+                              statusClass = "bg-white/80 text-[#3F7014]";
                               disabled = false;
                             }
                             return (
                               <button
-                                key={pref.label}
+                                key={pref.key}
                                 onClick={() => !disabled && confirmAllotment(pref.committee, pref.portfolio, "")}
                                 disabled={disabled}
-                                data-testid={`allotment-quickpick-${pref.label}`}
-                                className={`flex-1 min-w-[150px] flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors disabled:opacity-50 ${buttonClass}`}
+                                data-testid={`allotment-quickpick-${pref.key}`}
+                                className={`flex min-w-[190px] flex-1 flex-col items-start gap-1.5 rounded-xl border p-4 text-left transition-all ${buttonClass} ${
+                                  disabled ? "cursor-not-allowed opacity-75" : "hover:shadow-[0_4px_14px_rgba(94,158,34,0.12)]"
+                                }`}
                               >
-                                <div className="font-medium text-[#0B3D66]">{labelText}</div>
-                                {pref.committee && (
-                                  <div className="text-[10px] text-[#4A4E69]/60 truncate">
-                                    {pref.committee}
-                                  </div>
-                                )}
-                                {avail && !alreadyHeld && avail.slots > 1 && (
-                                  <div className="text-xs text-[#4A4E69]">{avail.allotted_count}/{avail.slots} taken</div>
+                                <span className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${
+                                  alreadyHeld ? "text-white/75" : "text-[#5E9E22]"
+                                }`}>
+                                  {pref.group}
+                                </span>
+                                <span className={`text-lg font-semibold leading-tight ${alreadyHeld ? "text-white" : "text-[#0B3D66]"}`}>
+                                  {pref.portfolio}
+                                </span>
+                                <span className={`truncate text-xs ${alreadyHeld ? "text-white/80" : "text-[#4A4E69]"}`}>
+                                  {pref.committee}
+                                </span>
+                                <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusClass}`}>
+                                  {statusText}
+                                </span>
+                                {avail && avail.slots > 1 && (
+                                  <span className={`text-[11px] ${alreadyHeld ? "text-white/75" : "text-[#4A4E69]"}`}>
+                                    {avail.allotted_count}/{avail.slots} taken
+                                  </span>
                                 )}
                               </button>
                             );
@@ -2065,11 +2139,14 @@ export default function Admin() {
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-[#E5E5E5]/50">
-                        <h4 className="text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-2">Manual allotment</h4>
-                        <div className="space-y-3">
-                          <div>
-                            <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Committee</label>
+                      <div className="rounded-2xl border border-[#E5E5E5] bg-[#F4F9F9] p-5 sm:p-6">
+                        <h4 className="font-display text-2xl font-bold text-[#0B3D66]">Manual allotment</h4>
+                        <p className="mt-1 text-sm text-[#4A4E69]">
+                          Choose any committee and available portfolio.
+                        </p>
+                        <div className="mt-4 space-y-4">
+                          <div className="space-y-2">
+                            <label className="block text-sm font-medium text-[#0B3D66]">Committee</label>
                             <Select
                               value={allotmentCommittee || ""}
                               onValueChange={(v) => {
@@ -2078,8 +2155,8 @@ export default function Admin() {
                               }}
                               className="w-full"
                             >
-                              <SelectTrigger className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66]">
-                                <SelectValue placeholder="Committee" />
+                              <SelectTrigger className="h-12 bg-white border-[#E5E5E5] text-[#0B3D66] focus:ring-[#5E9E22]">
+                                <SelectValue placeholder="Choose a committee" />
                               </SelectTrigger>
                               <SelectContent className="bg-white">
                                 {allotmentCommittees.map((c) => (
@@ -2088,16 +2165,16 @@ export default function Admin() {
                               </SelectContent>
                             </Select>
                           </div>
-                          <div>
-                            <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Portfolio</label>
+                          <div className="space-y-2">
+                            <label className="block text-sm font-medium text-[#0B3D66]">Portfolio</label>
                             <Select
                               value={allotmentManualPortfolio}
                               onValueChange={setAllotmentManualPortfolio}
                               disabled={!allotmentCommittee}
                               className="w-full"
                             >
-                              <SelectTrigger className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66]">
-                                <SelectValue placeholder={allotmentCommittee ? "Portfolio" : "Select committee first"} />
+                              <SelectTrigger className="h-12 bg-white border-[#E5E5E5] text-[#0B3D66] focus:ring-[#5E9E22] disabled:opacity-50">
+                                <SelectValue placeholder={allotmentCommittee ? "Choose a portfolio" : "Choose a committee first"} />
                               </SelectTrigger>
                               <SelectContent className="bg-white">
                                 {allotmentCommittee
@@ -2110,44 +2187,48 @@ export default function Admin() {
                               </SelectContent>
                             </Select>
                           </div>
-                          <div>
-                            <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Note (optional)</label>
+                          <div className="space-y-2">
+                            <label className="block text-sm font-medium text-[#0B3D66]">
+                              Note <span className="font-normal text-[#4A4E69]">(optional)</span>
+                            </label>
                             <Input
                               value={allotmentNote}
                               onChange={(e) => setAllotmentNote(e.target.value)}
                               placeholder="Why this portfolio…"
-                              className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66]"
+                              className="h-12 bg-white border-[#E5E5E5] text-[#0B3D66] placeholder:text-[#4A4E69]/50 focus-visible:ring-[#5E9E22]"
                             />
                           </div>
-                          <button
-                            onClick={() => {
-                              if (!allotmentManualPortfolio || !allotmentCommittee) return;
-                              confirmAllotment(allotmentCommittee, allotmentManualPortfolio, allotmentNote);
-                            }}
-                            disabled={allotmentConfirmLoading || !allotmentCommittee || !allotmentManualPortfolio}
-                            className="inline-flex items-center gap-2 rounded-full bg-[#5E9E22] px-5 py-2.5 text-sm font-semibold text-white transition-all duration-300 hover:bg-[#4E861C] disabled:opacity-50"
-                          >
-                            {allotmentConfirmLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                            {selectedReg.allotment_status === "allotted" ? "Change allotment" : "Confirm allotment"}
-                          </button>
-                          {selectedReg.allotment_status === "allotted" && (
-                            <>
-                              <button
-                                onClick={() => revokeAllotment(selectedReg.id)}
-                                disabled={allotmentConfirmLoading}
-                                className="mt-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
-                              >
-                                <Trash2 className="h-3 w-3 mr-1" /> Revoke allotment
-                              </button>
-                              <button
-                                onClick={() => resendAllotmentEmail(selectedReg.id)}
-                                disabled={allotmentConfirmLoading}
-                                className="mt-2 inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[#E5E5E5] bg-white px-4 py-1.5 text-sm text-[#0B3D66] hover:bg-[#F4F9F9] transition-colors"
-                              >
-                                <Mail className="h-3 w-3 mr-1" /> Resend confirmation email
-                              </button>
-                            </>
-                          )}
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            <button
+                              onClick={() => {
+                                if (!allotmentManualPortfolio || !allotmentCommittee) return;
+                                confirmAllotment(allotmentCommittee, allotmentManualPortfolio, allotmentNote);
+                              }}
+                              disabled={allotmentConfirmLoading || !allotmentCommittee || !allotmentManualPortfolio}
+                              className="inline-flex items-center gap-2 rounded-full bg-[#5E9E22] px-7 py-3 text-sm font-semibold text-white transition-all duration-300 hover:bg-[#4E861C] disabled:opacity-50"
+                            >
+                              {allotmentConfirmLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                              {selectedReg.allotment_status === "allotted" ? "Change allotment" : "Confirm allotment"}
+                            </button>
+                            {selectedReg.allotment_status === "allotted" && (
+                              <>
+                                <button
+                                  onClick={() => resendAllotmentEmail(selectedReg.id)}
+                                  disabled={allotmentConfirmLoading}
+                                  className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-5 py-3 text-sm font-semibold text-[#0B3D66] transition-colors hover:border-[#5E9E22] disabled:opacity-50"
+                                >
+                                  <Mail className="h-4 w-4" /> Resend confirmation email
+                                </button>
+                                <button
+                                  onClick={() => revokeAllotment(selectedReg.id)}
+                                  disabled={allotmentConfirmLoading}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700 disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-4 w-4" /> Revoke allotment
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2157,28 +2238,28 @@ export default function Admin() {
             </div>
 
             {/* Emails sub-section */}
-            <section className="mt-10 rounded-lg border border-[#E5E5E5] bg-white p-5 sm:p-6" data-testid="admin-emails">
-              <div className="flex items-center justify-between mb-4">
+            <section className="mt-8 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-[0_4px_20px_rgba(29,155,216,0.08)] sm:p-8" data-testid="admin-emails">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-display text-lg font-bold text-[#0B3D66] flex items-center gap-2">
-                    <Mail className="h-5 w-5" /> Email Log
+                  <h3 className="flex items-center gap-2 font-display text-2xl font-bold text-[#0B3D66]">
+                    <Mail className="h-5 w-5 text-[#5E9E22]" /> Email log
                   </h3>
                   <p className="mt-1 text-sm text-[#4A4E69]">All outbound email attempts (SMTP or Brevo).</p>
                 </div>
                 <button
                   onClick={loadEmailLog}
                   disabled={emailLogLoading}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-4 py-2 text-sm text-[#0B3D66] transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B3D66] transition-colors hover:border-[#5E9E22] disabled:opacity-50"
                 >
-                  <RefreshCw className="h-3 w-3" /> Refresh
+                  <RefreshCw className="h-4 w-4" /> Refresh
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-3 mb-4 items-end">
-                <div className="min-w-[150px]">
-                  <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Status</label>
+              <div className="mt-5 flex flex-wrap items-end gap-4">
+                <div className="min-w-[170px] space-y-2">
+                  <label className="block text-sm font-medium text-[#0B3D66]">Status</label>
                   <Select value={emailLogStatus} onValueChange={setEmailLogStatus} className="w-full">
-                    <SelectTrigger className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66]">
+                    <SelectTrigger className="h-12 bg-white border-[#E5E5E5] text-[#0B3D66] focus:ring-[#5E9E22]">
                       <SelectValue placeholder="All statuses" />
                     </SelectTrigger>
                     <SelectContent className="bg-white">
@@ -2189,19 +2270,19 @@ export default function Admin() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="flex-1 min-w-[220px]">
-                  <label className="block text-xs font-semibold uppercase tracking-widest text-[#4A4E69] mb-1">Send test email</label>
+                <div className="min-w-[240px] flex-1 space-y-2">
+                  <label className="block text-sm font-medium text-[#0B3D66]">Send test email</label>
                   <div className="flex gap-2">
                     <Input
                       placeholder="you@example.com"
                       value={testEmail}
                       onChange={(e) => setTestEmail(e.target.value)}
-                      className="h-10 bg-white border-[#E5E5E5] text-[#0B3D66] flex-1"
+                      className="h-12 flex-1 bg-white border-[#E5E5E5] text-[#0B3D66] placeholder:text-[#4A4E69]/50 focus-visible:ring-[#5E9E22]"
                     />
                     <button
                       onClick={sendTestEmail}
                       disabled={testEmailLoading || !testEmail.trim()}
-                      className="h-10 rounded-full bg-[#1D9BD8] px-4 text-sm font-semibold text-white transition-all duration-300 hover:bg-[#1283BC] disabled:opacity-50"
+                      className="inline-flex h-12 items-center justify-center rounded-full bg-[#5E9E22] px-5 text-sm font-semibold text-white transition-all duration-300 hover:bg-[#4E861C] disabled:opacity-50"
                     >
                       {testEmailLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     </button>
@@ -2210,13 +2291,13 @@ export default function Admin() {
               </div>
 
               {emailError && (
-                <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{emailError}</p>
+                <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{emailError}</p>
               )}
               {emailNotice && (
-                <p className="mb-3 rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{emailNotice}</p>
+                <p className="mt-4 rounded-xl border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{emailNotice}</p>
               )}
 
-              <div className="overflow-x-auto rounded-lg border border-[#E5E5E5] bg-white">
+              <div className="mt-5 overflow-x-auto rounded-xl border border-[#E5E5E5] bg-white">
                 <table className="w-full text-sm">
                   <thead className="border-b border-[#E5E5E5] bg-[#F4F9F9]">
                     <tr>
