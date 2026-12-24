@@ -2,7 +2,7 @@
 
     python check_email.py                          # one email to SMTP_USER / MAIL_FROM_EMAIL
     python check_email.py you@example.com          # one email to a recipient
-    python check_email.py you@example.com all      # all three templates
+    python check_email.py you@example.com all      # both templates
 
 Uses the exact templates and email settings from server.py / .env
 (EMAIL_PROVIDER=smtp or brevo). Exit code 0 means every email was accepted
@@ -23,34 +23,21 @@ import server  # noqa: E402  (loads .env and defines the templates)
 SAMPLES = {
     "registration_received": {
         "name": "Test Delegate",
-        "reg_id": "KVAMUN-2027-TEST",
+        "reg_id": "TEST-000",
         "committee_preference": "United Nations Security Council",
         "portfolio_preference": "India",
         "portfolio_preference_alt": "France",
         "committee_preference_2": "Lok Sabha",
         "portfolio_preference_2": "Rahul Gandhi",
-        "amount": 1199,
     },
     "allotment_confirmed": {
         "name": "Test Delegate",
-        "reg_id": "KVAMUN-2027-TEST",
+        "reg_id": "TEST-000",
         "committee_preference": "United Nations Security Council",
         "portfolio_preference": "India",
         "portfolio_preference_alt": "France",
         "allotted_committee": "United Nations Security Council",
         "allotted_portfolio": "India",
-        "amount": 1199,
-    },
-    "payment_rejected": {
-        "name": "Test Delegate",
-        "reg_id": "KVAMUN-2027-TEST",
-        "committee_preference": "United Nations Security Council",
-        "portfolio_preference": "India",
-        "portfolio_preference_alt": "France",
-        "committee_preference_2": "Lok Sabha",
-        "portfolio_preference_2": "Rahul Gandhi",
-        "amount": 1199,
-        "reason": "The UTR could not be matched with a received payment.",
     },
 }
 

@@ -176,19 +176,23 @@ async def test_screenshot_url_must_be_https(client):
     assert ok.status_code == 200
 
 
-async def test_reject_sends_email_frees_allotment_and_allows_resubmit(client, sent_emails):
+async def test_reject_frees_allotment_and_allows_resubmit_without_email(client, sent_emails):
     reg = await _register(client)
     rid = reg["id"]
     await client.post(f"/api/registrations/{rid}/payment", json={"utr": "123456789012"})
     await client.post(f"/api/admin/payments/{rid}/verify", json={}, headers=ADMIN)
     await client.post(f"/api/admin/allotment/{rid}", json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}, headers=ADMIN)
+    await asyncio.sleep(0.05)
+    before = len(sent_emails)
+    assert before == 2
     r = await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "UTR not found"}, headers=ADMIN)
     assert r.status_code == 200
     await asyncio.sleep(0.05)
-    rejected = [m for m in sent_emails if "could not be verified" in m["subject"]]
-    assert rejected and "UTR not found" in rejected[0]["html"]
+    assert len(sent_emails) == before
+    assert not any("could not be verified" in m["subject"].lower() for m in sent_emails)
     s = (await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})).json()
     assert s["allotment_status"] == "none" and s["payment_status"] == "rejected"
+    assert s["reject_reason"] == "UTR not found"
     again = await client.post(f"/api/registrations/{rid}/payment", json={"utr": "999999999999"})
     assert again.status_code == 200
     s = (await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})).json()
@@ -401,42 +405,97 @@ async def test_smtp_send_runs_off_the_event_loop(client, monkeypatch):
     assert seen["thread"] is not threading.main_thread()
 
 
-async def test_email_templates_match_registration_form_wording():
+async def test_email_templates_match_designs_and_registration_form_wording():
     ctx = {
         "site_url": "https://www.kvamun.com",
         "name": "Test Delegate",
-        "reg_id": "KV27-ABC234",
+        "reg_id": "TEST-000",
         "committee_preference": "United Nations Security Council",
         "portfolio_preference": "India",
         "portfolio_preference_alt": "France",
         "committee_preference_2": "Lok Sabha",
         "portfolio_preference_2": "Rahul Gandhi",
-        "amount": 1199,
+        "event_dates": "17th-18th April 2027 (Tentative)",
+        "venue": "Kaanger Valley Academy, Raipur",
     }
-    _, received_html, received_text = server.render_email("registration_received", **ctx)
-    for label in (
-        "Committee preference 1", "Portfolio preference 1", "Portfolio preference 2",
-        "Committee preference 2", "Portfolio preference",
+    subject, received_html, received_text = server.render_email("registration_received", **ctx)
+    assert subject == "KVAMUN 2027 \u2014 Registration received"
+    for text in (
+        "KVAMUN", "2027", "Kaanger Valley Academy Model United Nations",
+        "Registration received", "Test, we\u2019ve got your registration!",
+        "Thank you for registering. Please check the preferences below.",
+        "\u2713 Registered", "Allotment",
+        "Your preferences", "ID: TEST-000",
+        "Committee preference 1", "Committee preference 2",
+        "Portfolio preference 1", "Portfolio preference 2", "Portfolio preference",
+        "A <strong", "portfolio</strong> is the country, person or role you represent.",
+        "What to do now", "Check your preferences", "Keep your registration ID", "Watch your inbox",
+        "Dates (tentative)", "17\u201318 April 2027", "Kaanger Valley Academy, Raipur",
+        "Need help? Just reply to this email.",
+        "Include your registration ID <strong", "Chat on WhatsApp", "Visit website",
+        "You received this email because you registered for KVAMUN 2027.",
     ):
-        assert label in received_html
-        assert label in received_text
-    assert "First preference" in received_html and "Second preference" in received_html
-    assert "2nd committee" not in received_html and "Backup" not in received_html
-    assert "India" in received_html and "France" in received_html and "Rahul Gandhi" in received_html
+        assert text in received_html, text
+    for text in (
+        "Test, we\u2019ve got your registration!", "Registration ID: TEST-000",
+        "Committee preference 1: United Nations Security Council",
+        "Portfolio preference 1: India", "Portfolio preference 2: France",
+        "Committee preference 2: Lok Sabha", "Portfolio preference: Rahul Gandhi",
+        "What to do now:", "Dates (tentative): 17\u201318 April 2027",
+        "Venue: Kaanger Valley Academy, Raipur",
+        "Need help? Just reply to this email.", "Chat on WhatsApp", "Visit website",
+    ):
+        assert text in received_text, text
+    assert "Second preference" not in received_html and "2nd committee" not in received_html
+    assert "Backup" not in received_html and "payment_rejected" not in received_html
 
-    _, confirmed_html, confirmed_text = server.render_email(
+    subject, confirmed_html, confirmed_text = server.render_email(
         "allotment_confirmed", **ctx,
         allotted_committee="United Nations Security Council", allotted_portfolio="India",
     )
-    assert "YOUR ALLOTMENT" in confirmed_html
-    assert "Allotted portfolio" in confirmed_html and "Committee" in confirmed_html
-    assert "Allotment: India (United Nations Security Council)" in confirmed_text
+    assert subject == "KVAMUN 2027 \u2014 Registration confirmed"
+    for text in (
+        "Fully registered", "Test, your seat is confirmed!",
+        "You\u2019re fully registered for KVAMUN 2027. Here is your allotment.",
+        "\u2713 Registered", "\u2713 Allotment", "Your allotment", "ID: TEST-000",
+        "Your committee", "United Nations Security Council",
+        "Your portfolio", "India", "How to prepare",
+        "Study your agenda", "Research your portfolio", "Draft an opening speech",
+        "Dates (tentative)", "17\u201318 April 2027", "Kaanger Valley Academy, Raipur",
+        "Need help? Just reply to this email.", "Chat on WhatsApp", "Visit website",
+    ):
+        assert text in confirmed_html, text
+    for text in (
+        "Test, your seat is confirmed!",
+        "You\u2019re fully registered for KVAMUN 2027. Here is your allotment.",
+        "Registration ID: TEST-000",
+        "Committee: United Nations Security Council", "Portfolio: India",
+        "How to prepare:", "Study your agenda", "Research your portfolio",
+        "Draft an opening speech", "Dates (tentative): 17\u201318 April 2027",
+    ):
+        assert text in confirmed_text, text
 
-    _, rejected_html, rejected_text = server.render_email(
-        "payment_rejected", **ctx, reason="The UTR could not be matched.",
+    bad_ctx = dict(ctx, name="<b>Evil</b>", committee_preference="<script>alert(1)</script>")
+    html = server.render_email("registration_received", **bad_ctx)[1]
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "<b>Evil</b>" not in html
+
+
+async def test_payment_rejected_email_is_removed(client):
+    assert server.ALLOWED_EMAIL_KINDS == {"registration_received", "allotment_confirmed"}
+    with pytest.raises(ValueError):
+        server.render_email(
+            "payment_rejected", site_url="https://www.kvamun.com",
+            name="Test Delegate", reg_id="TEST-000",
+        )
+    reg = await _register(client)
+    r = await client.post(
+        f"/api/admin/registrations/{reg['id']}/resend",
+        json={"type": "payment_rejected"},
+        headers=ADMIN,
     )
-    assert "Committee preferences" in rejected_html and "First preference" in rejected_html
-    assert "Note from the team" in rejected_html and "The UTR could not be matched." in rejected_text
+    assert r.status_code == 400
 
 
 # ---------- Brevo HTTPS email provider ----------

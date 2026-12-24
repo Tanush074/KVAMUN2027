@@ -899,9 +899,9 @@ def _send_email(
         )
 
 
-# ---------------- Email templates (three automatic emails only) ----------------
+# ---------------- Email templates (two automatic emails only) ----------------
 
-ALLOWED_EMAIL_KINDS = {"registration_received", "allotment_confirmed", "payment_rejected"}
+ALLOWED_EMAIL_KINDS = {"registration_received", "allotment_confirmed"}
 
 
 def _send_templated_email(
@@ -911,9 +911,9 @@ def _send_templated_email(
     reg_dict: dict,
     **extra,
 ) -> None:
-    """Render one of the three allowed emails from a registration document and queue it.
+    """Render one of the two allowed emails from a registration document and queue it.
 
-    Only registration_received, allotment_confirmed and payment_rejected are sent.
+    Only registration_received and allotment_confirmed are sent.
     Any other kind is ignored. Rendering or sending failures never break the request.
     """
     if kind not in ALLOWED_EMAIL_KINDS:
@@ -929,7 +929,6 @@ def _send_templated_email(
             name=reg.get("full_name") or extra.get("name") or "Delegate",
             reg_id=reg.get("id") or extra.get("reg_id") or "",
             wa_number=WHATSAPP_NUMBER,
-            amount=extra.get("amount") or reg.get("amount_due") or reg.get("fee_due"),
             committee_preference=reg.get("committee_preference"),
             portfolio_preference=reg.get("portfolio_preference"),
             portfolio_preference_alt=reg.get("portfolio_preference_alt"),
@@ -937,7 +936,6 @@ def _send_templated_email(
             portfolio_preference_2=reg.get("portfolio_preference_2"),
             allotted_committee=reg.get("allotted_committee"),
             allotted_portfolio=reg.get("allotted_portfolio"),
-            reason=extra.get("reason"),
             event_dates=EVENT_DATES,
             venue=EVENT_VENUE,
         )
@@ -1005,7 +1003,7 @@ async def submit_payment(reg_id: str, input: PaymentSubmit, background_tasks: Ba
         await _store_payment_proof(reg_id, input, now)
     except DuplicateKeyError:
         raise HTTPException(status_code=409, detail="This UTR is already used by another registration")
-    # No email is sent on payment submission (only the three automatic emails are used).
+    # No email is sent on payment submission (only the two automatic emails are used).
     return {"status": "success", "message": "Payment submitted for verification. We'll review within 24 hours."}
 
 
@@ -1072,12 +1070,12 @@ async def admin_verify_payment(reg_id: str, input: PaymentAdminAction, request: 
             "fully_registered": reg.get("allotment_status") == "allotted",
         }},
     )
-    # No email is sent when a payment is verified (only the three automatic emails are used).
+    # No email is sent when a payment is verified (only the two automatic emails are used).
     return {"status": "success", "message": f"Payment for {reg_id} verified."}
 
 
 @api_router.post("/admin/payments/{reg_id}/reject")
-async def admin_reject_payment(reg_id: str, input: PaymentAdminAction, request: Request, background_tasks: BackgroundTasks):
+async def admin_reject_payment(reg_id: str, input: PaymentAdminAction, request: Request):
     """Admin rejects a registration payment with a reason."""
     require_admin(request)
     reg = await db.registrations.find_one({"id": reg_id}, {"_id": 0})
@@ -1103,14 +1101,7 @@ async def admin_reject_payment(reg_id: str, input: PaymentAdminAction, request: 
             "allotment_note": None,
         })
     await db.registrations.update_one({"id": reg_id}, {"$set": update_fields})
-    # Send payment rejected email (background) — one of the three automatic emails.
-    _send_templated_email(
-        "payment_rejected",
-        reg.get("email", ""),
-        background_tasks,
-        reg,
-        reason=input.reason or None,
-    )
+    # No email is sent when a payment is rejected (only the two automatic emails are used).
     return {"status": "success", "message": f"Payment for {reg_id} rejected."}
 
 
@@ -1184,7 +1175,7 @@ async def _used_allotment_slots(committee: str, portfolio: str) -> set[int]:
 
 
 def send_allotment_email(background_tasks, reg: dict) -> None:
-    """Send the allotment confirmation email (one of the three automatic emails)."""
+    """Send the allotment confirmation email (one of the two automatic emails)."""
     _send_templated_email("allotment_confirmed", reg.get("email", ""), background_tasks, reg)
 
 
@@ -1507,7 +1498,7 @@ async def admin_revoke_allotment(reg_id: str, request: Request, background_tasks
             "fully_registered": False,
         }},
     )
-    # No email is sent when an allotment is revoked (only the three automatic emails are used).
+    # No email is sent when an allotment is revoked (only the two automatic emails are used).
     return {
         "status": "success",
         "registration_id": reg_id,
@@ -1532,8 +1523,11 @@ async def admin_email_test(input: EmailTestRequest, request: Request):
         name="Test User",
         reg_id="TEST-000",
         wa_number=WHATSAPP_NUMBER,
-        committee_preference="Test Committee",
-        amount=0,
+        committee_preference="United Nations Security Council",
+        portfolio_preference="India",
+        portfolio_preference_alt="France",
+        committee_preference_2="Lok Sabha",
+        portfolio_preference_2="Rahul Gandhi",
         event_dates=EVENT_DATES,
         venue=EVENT_VENUE,
     )
@@ -1570,13 +1564,7 @@ async def admin_resend_email(reg_id: str, input: EmailResendRequest, request: Re
     reg = await db.registrations.find_one({"id": reg_id}, {"_id": 0})
     if not reg:
         raise HTTPException(status_code=404, detail="Registration not found")
-    _send_templated_email(
-        input.type,
-        reg.get("email", ""),
-        background_tasks,
-        reg,
-        reason=reg.get("reject_reason") if input.type == "payment_rejected" else None,
-    )
+    _send_templated_email(input.type, reg.get("email", ""), background_tasks, reg)
     return {"status": "queued", "message": f"Email '{input.type}' queued for {reg_id}"}
 
 
@@ -2220,7 +2208,7 @@ async def create_campus_ambassador(input: CampusAmbassadorCreate, background_tas
     doc = ca.model_dump()
     doc["created_at"] = doc["created_at"].isoformat()
     await db.campus_ambassadors.insert_one(doc)
-    # No email is sent for campus ambassador applications (only the three automatic emails are used).
+    # No email is sent for campus ambassador applications (only the two automatic emails are used).
     return ca
 
 
