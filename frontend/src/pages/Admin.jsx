@@ -1128,22 +1128,39 @@ export default function Admin() {
                                     )}
                                   </td>
                                   <td className={regTd}>
-                                    <div className="font-medium text-[#0B3D66]">{r.committee_preference}</div>
-                                    <div className="text-xs text-[#4A4E69]">{r.portfolio_preference}</div>
-                                    {r.portfolio_preference_alt && (
-                                      <div className="text-xs text-[#4A4E69]">2nd choice: {r.portfolio_preference_alt}</div>
-                                    )}
-                                    {r.committee_preference_2 && (
-                                      <div className="text-xs text-[#4A4E69]">2nd committee: {r.committee_preference_2}</div>
-                                    )}
-                                    {r.portfolio_preference_2 && (
-                                      <div className="text-xs text-[#4A4E69]">Backup: {r.portfolio_preference_2}</div>
-                                    )}
-                                    {r.allotted_portfolio && (
-                                      <div className="mt-1 text-[11px] font-medium text-[#3F7014]">
-                                        Allotted: {r.allotted_portfolio}{r.allotted_committee ? ` · ${r.allotted_committee}` : ""}
+                                    <div className="min-w-[200px] space-y-2.5">
+                                      <div>
+                                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#5E9E22]">
+                                          First preference
+                                        </div>
+                                        <div className="mt-0.5 font-semibold text-[#0B3D66]">{r.committee_preference}</div>
+                                        {[r.portfolio_preference, r.portfolio_preference_alt].some(Boolean) && (
+                                          <div className="mt-0.5 text-xs text-[#4A4E69]">
+                                            Portfolios: {[r.portfolio_preference, r.portfolio_preference_alt].filter(Boolean).join(" / ")}
+                                          </div>
+                                        )}
                                       </div>
-                                    )}
+                                      {(r.committee_preference_2 || r.portfolio_preference_2) && (
+                                        <div>
+                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#5E9E22]">
+                                            Second preference
+                                          </div>
+                                          {r.committee_preference_2 && (
+                                            <div className="mt-0.5 font-semibold text-[#0B3D66]">{r.committee_preference_2}</div>
+                                          )}
+                                          {r.portfolio_preference_2 && (
+                                            <div className="mt-0.5 text-xs text-[#4A4E69]">
+                                              Portfolio: {r.portfolio_preference_2}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                      {r.allotted_portfolio && (
+                                        <div className="border-t border-[#E5E5E5] pt-2 text-[11px] font-medium text-[#3F7014]">
+                                          Allotted: {r.allotted_portfolio}{r.allotted_committee ? ` · ${r.allotted_committee}` : ""}
+                                        </div>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className={regTd}>
                                     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusClass}`}>
