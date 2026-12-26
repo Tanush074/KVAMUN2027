@@ -70,9 +70,40 @@ def _new_registration_id() -> str:
 
 # ---------------- Configuration (everything below is editable from backend/.env) ----------------
 # Fees (INR)
+# These env values are the default registration phase. Admin -> Phase & fees can
+# save a live override in MongoDB; existing registrations keep their stored fee.
 BASE_FEE = _env_int("BASE_FEE", 1199)
 KVA_FEE = _env_int("KVA_FEE", 999)
 FEE_LABEL = _env("FEE_LABEL", "Early Bird")
+FEE_PHASE_KEY = "fee_phase"
+
+
+def _env_fee_settings() -> dict:
+    """Default phase details from Render/env, used when no admin override exists."""
+    return {"fee_label": FEE_LABEL, "base_fee": BASE_FEE, "kva_fee": KVA_FEE}
+
+
+def _coerce_fee_int(value, fallback: int) -> int:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return fallback
+
+
+async def _get_fee_settings() -> dict:
+    """Current registration phase: admin override in MongoDB, else env defaults."""
+    doc = await db.settings.find_one({"_id": FEE_PHASE_KEY})
+    defaults = _env_fee_settings()
+    if not doc:
+        return {**defaults, "is_custom": False, "updated_at": None}
+    label = " ".join(str(doc.get("fee_label") or "").split()) or defaults["fee_label"]
+    return {
+        "fee_label": label,
+        "base_fee": _coerce_fee_int(doc.get("base_fee"), defaults["base_fee"]),
+        "kva_fee": _coerce_fee_int(doc.get("kva_fee"), defaults["kva_fee"]),
+        "is_custom": True,
+        "updated_at": doc.get("updated_at"),
+    }
 
 # Access
 ADMIN_KEY = _env("ADMIN_KEY")
@@ -357,6 +388,7 @@ class Registration(BaseModel):
     discount_code: Optional[str] = None
     discount_applied: int = 0
     fee_due: int = BASE_FEE
+    fee_phase: Optional[str] = None  # phase name at the time of registration
     referred_by: Optional[str] = Field(default=None, max_length=200)
     # Payment fields (Phase 3)
     payment_status: str = "unpaid"  # unpaid | pending_verification | verified | rejected
@@ -395,11 +427,12 @@ async def health():
 
 @api_router.get("/config")
 async def public_config():
-    """Everything the website needs to display. Edit the values in backend/.env, no rebuild required."""
+    """Everything the website needs to display. Edit values in admin or backend/.env, no rebuild required."""
+    fee_settings = await _get_fee_settings()
     return {
-        "base_fee": BASE_FEE,
-        "kva_fee": KVA_FEE,
-        "fee_label": FEE_LABEL,
+        "base_fee": fee_settings["base_fee"],
+        "kva_fee": fee_settings["kva_fee"],
+        "fee_label": fee_settings["fee_label"],
         "currency": "INR",
         "upi_id": UPI_ID,
         "upi_payee_name": UPI_PAYEE_NAME,
@@ -413,7 +446,8 @@ async def public_config():
 
 @api_router.get("/discount-codes/validate")
 async def validate_discount_code(code: str = Query(min_length=2, max_length=40), kva: bool = False):
-    base = KVA_FEE if kva else BASE_FEE
+    fee_settings = await _get_fee_settings()
+    base = fee_settings["kva_fee"] if kva else fee_settings["base_fee"]
     doc = await db.discount_codes.find_one(
         {"code": code.strip().upper()}, {"_id": 0}
     )
@@ -545,7 +579,8 @@ async def create_registration(input: RegistrationCreate, background_tasks: Backg
             raise HTTPException(status_code=400, detail="Invalid institutional discount code")
         discount = int(doc["discount_amount"])
 
-    fee = max(0, (KVA_FEE if input.is_kva else BASE_FEE) - discount)
+    fee_settings = await _get_fee_settings()
+    fee = max(0, (fee_settings["kva_fee"] if input.is_kva else fee_settings["base_fee"]) - discount)
     dup_detail = "This email or phone number is already registered. Contact us on WhatsApp if you need changes."
 
     async with _registration_lock:
@@ -561,6 +596,7 @@ async def create_registration(input: RegistrationCreate, background_tasks: Backg
             discount_applied=discount,
             fee_due=fee,
             amount_due=fee,
+            fee_phase=fee_settings["fee_label"],
             terms_accepted_at=datetime.now(timezone.utc),
         )
         doc = reg.model_dump()
@@ -1694,7 +1730,7 @@ async def admin_export_registrations_csv(request: Request):
         "payment_submitted_at", "verified_at", "verified_by", "reject_reason", "waitlist",
         "allotted_committee", "allotted_portfolio", "allotment_status", "allotted_at",
         "allotted_by", "allotment_note", "fully_registered",
-        "previous_mun_experience", "agreed_to_terms", "terms_accepted_at",
+        "previous_mun_experience", "agreed_to_terms", "terms_accepted_at", "fee_phase",
     ])
     for r in regs:
         writer.writerow([
@@ -1735,6 +1771,7 @@ async def admin_export_registrations_csv(request: Request):
             r.get("previous_mun_experience", ""),
             r.get("agreed_to_terms", False),
             r.get("terms_accepted_at", ""),
+            r.get("fee_phase", ""),
         ])
     return Response(
         content=buffer.getvalue(),
@@ -1804,8 +1841,9 @@ async def status_lookup(input: StatusLookup, request: Request):
         "portfolio_preference_alt": reg.get("portfolio_preference_alt"),
         "committee_preference_2": reg.get("committee_preference_2"),
         "portfolio_preference_2": reg.get("portfolio_preference_2"),
-        "fee_due": reg.get("fee_due", BASE_FEE),
-        "amount_due": reg.get("amount_due", BASE_FEE),
+        "fee_due": reg.get("fee_due", reg.get("amount_due", BASE_FEE)),
+        "amount_due": reg.get("amount_due", reg.get("fee_due", BASE_FEE)),
+        "fee_phase": reg.get("fee_phase"),
         "payment_status": reg.get("payment_status", "unpaid"),
         "utr": reg.get("utr"),
         "payment_screenshot_url": reg.get("payment_screenshot_url"),
@@ -2151,6 +2189,53 @@ async def admin_bulk_portfolios(
         "skipped": skipped,
         "errors": errors,
     }
+
+
+class FeePhaseSettings(BaseModel):
+    """Admin-editable current registration phase and whole-rupee fees."""
+    fee_label: str = Field(min_length=1, max_length=40)
+    base_fee: int = Field(ge=0, le=1000000)
+    kva_fee: int = Field(ge=0, le=1000000)
+
+    @field_validator("fee_label")
+    @classmethod
+    def _clean_label(cls, value: str) -> str:
+        cleaned = " ".join((value or "").split())
+        if not cleaned:
+            raise ValueError("Phase name cannot be empty")
+        return cleaned
+
+
+@api_router.get("/admin/fee-phase")
+async def admin_get_fee_phase(request: Request):
+    """Current phase/fees, plus the env defaults used after a reset."""
+    require_admin(request)
+    current = await _get_fee_settings()
+    return {**current, "defaults": _env_fee_settings()}
+
+
+@api_router.put("/admin/fee-phase")
+async def admin_update_fee_phase(request: Request, input: FeePhaseSettings):
+    """Switch the active phase/fees for new registrations. Existing registrations are untouched."""
+    require_admin(request)
+    doc = {
+        "_id": FEE_PHASE_KEY,
+        "fee_label": input.fee_label,
+        "base_fee": input.base_fee,
+        "kva_fee": input.kva_fee,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_by": "admin",
+    }
+    await db.settings.replace_one({"_id": FEE_PHASE_KEY}, doc, upsert=True)
+    return await _get_fee_settings()
+
+
+@api_router.delete("/admin/fee-phase")
+async def admin_reset_fee_phase(request: Request):
+    """Drop the admin override and fall back to BASE_FEE / KVA_FEE / FEE_LABEL env values."""
+    require_admin(request)
+    await db.settings.delete_one({"_id": FEE_PHASE_KEY})
+    return await _get_fee_settings()
 
 
 class DiscountCodeIn(BaseModel):

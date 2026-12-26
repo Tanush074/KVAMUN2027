@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { API } from "@/lib/site";
 import DiscountCodes from "@/pages/DiscountCodes";
+import FeePhaseSettings from "@/pages/FeePhaseSettings";
 
 
 const th = "px-4 py-2 text-left text-xs uppercase tracking-widest text-[#4A4E69] whitespace-nowrap";
@@ -976,6 +977,13 @@ export default function Admin() {
               Allotment
             </TabsTrigger>
             <TabsTrigger
+              value="fee-phase"
+              data-testid="admin-tab-fee-phase"
+              className="rounded-md px-5 py-2 text-sm font-semibold text-[#0B3D66] data-[state=active]:bg-[#5E9E22] data-[state=active]:text-white data-[state=active]:shadow-none"
+            >
+              Phase &amp; fees
+            </TabsTrigger>
+            <TabsTrigger
               value="discounts"
               data-testid="admin-tab-discounts"
               className="rounded-md px-5 py-2 text-sm font-semibold text-[#0B3D66] data-[state=active]:bg-[#5E9E22] data-[state=active]:text-white data-[state=active]:shadow-none"
@@ -983,6 +991,10 @@ export default function Admin() {
               Discount codes
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="fee-phase">
+            <FeePhaseSettings adminKey={key} />
+          </TabsContent>
 
           <TabsContent value="discounts">
             <DiscountCodes adminKey={key} />
@@ -1059,8 +1071,8 @@ export default function Admin() {
                         onClick={() =>
                           downloadCsv(
                             group.file,
-                            ["Timestamp","Name","Email","Phone","Guardian","Guardian Phone","School","Referred By","Committee 1","Portfolio 1","Portfolio 2","Committee 2","Portfolio Backup","Code","Fee Due","Payment Status","UTR","Rejection Reason","Allotted Committee","Allotted Portfolio","Fully Registered","Terms Accepted"],
-                            group.rows.map((r) => [r.created_at, r.full_name, r.email, r.phone, r.guardian_name, r.guardian_phone, r.institution, r.referred_by, r.committee_preference, r.portfolio_preference, r.portfolio_preference_alt, r.committee_preference_2, r.portfolio_preference_2, r.discount_code, r.fee_due, r.payment_status, r.utr, r.reject_reason, r.allotted_committee, r.allotted_portfolio, r.fully_registered, r.agreed_to_terms ? "Yes" : "No"])
+                            ["Timestamp","Name","Email","Phone","Guardian","Guardian Phone","School","Referred By","Committee 1","Portfolio 1","Portfolio 2","Committee 2","Portfolio Backup","Code","Fee Due","Payment Status","UTR","Rejection Reason","Allotted Committee","Allotted Portfolio","Fully Registered","Terms Accepted","Phase"],
+                            group.rows.map((r) => [r.created_at, r.full_name, r.email, r.phone, r.guardian_name, r.guardian_phone, r.institution, r.referred_by, r.committee_preference, r.portfolio_preference, r.portfolio_preference_alt, r.committee_preference_2, r.portfolio_preference_2, r.discount_code, r.fee_due, r.payment_status, r.utr, r.reject_reason, r.allotted_committee, r.allotted_portfolio, r.fully_registered, r.agreed_to_terms ? "Yes" : "No", r.fee_phase || ""])
                           )
                         }
                         className="inline-flex items-center gap-2 rounded-full border border-[#E5E5E5] bg-white px-4 py-2 text-xs font-semibold text-[#0B3D66] transition-colors hover:border-[#1D9BD8]"
@@ -1169,6 +1181,9 @@ export default function Admin() {
                                     <div className="mt-1 text-xs font-semibold text-[#0B3D66]">
                                       {fee != null ? `₹${fee}` : "—"}
                                     </div>
+                                    {r.fee_phase && (
+                                      <div className="text-[11px] text-[#4A4E69]">{r.fee_phase}</div>
+                                    )}
                                     {r.utr && <div className="text-[11px] font-mono text-[#4A4E69]">UTR: {r.utr}</div>}
                                     {r.reject_reason && (
                                       <div className="mt-1 max-w-[220px] break-words text-[11px] text-red-600">{r.reject_reason}</div>

@@ -80,6 +80,75 @@ async def test_registration_ids_are_short_and_random(client):
     assert first["id"] != second["id"]
 
 
+async def test_fee_phase_admin_switches_fees_without_changing_prior_registrations(client):
+    first = (await client.post("/api/registrations", json=reg_payload(1))).json()
+    assert first["fee_due"] == 1000 and first["fee_phase"] == "Early Bird"
+
+    phase = (await client.get("/api/admin/fee-phase", headers=ADMIN)).json()
+    assert phase["is_custom"] is False
+    assert phase["fee_label"] == "Early Bird" and phase["base_fee"] == 1000 and phase["kva_fee"] == 600
+    assert phase["defaults"] == {"fee_label": "Early Bird", "base_fee": 1000, "kva_fee": 600}
+
+    saved = (await client.put("/api/admin/fee-phase", headers=ADMIN, json={
+        "fee_label": "  Regular Phase  ", "base_fee": 1500, "kva_fee": 900,
+    })).json()
+    assert saved["is_custom"] is True and saved["fee_label"] == "Regular Phase"
+    assert saved["base_fee"] == 1500 and saved["kva_fee"] == 900
+
+    cfg = (await client.get("/api/config")).json()
+    assert cfg["fee_label"] == "Regular Phase" and cfg["base_fee"] == 1500 and cfg["kva_fee"] == 900
+
+    # The old registration keeps the fee and phase it registered under.
+    old_status = (await client.post("/api/status/lookup", json={
+        "email": "delegate1@example.com", "registration_id": first["id"],
+    })).json()
+    assert old_status["fee_due"] == 1000 and old_status["amount_due"] == 1000
+    assert old_status["fee_phase"] == "Early Bird"
+    listed = (await client.get("/api/registrations", headers=ADMIN)).json()
+    old_listed = next(r for r in listed if r["id"] == first["id"])
+    assert old_listed["fee_due"] == 1000 and old_listed["amount_due"] == 1000
+    assert old_listed["fee_phase"] == "Early Bird"
+
+    second = (await client.post("/api/registrations", json=reg_payload(2))).json()
+    assert second["fee_due"] == 1500 and second["amount_due"] == 1500
+    assert second["fee_phase"] == "Regular Phase"
+    kva = (await client.post("/api/registrations", json=reg_payload(
+        3, is_kva=True, kva_access="KVA-SECRET",
+    ))).json()
+    assert kva["fee_due"] == 900 and kva["fee_phase"] == "Regular Phase"
+
+    v = (await client.get("/api/discount-codes/validate", params={"code": "kva100"})).json()
+    assert v["valid"] and v["fee_due"] == 1400
+    discounted = (await client.post("/api/registrations", json=reg_payload(
+        4, discount_code="kva100",
+    ))).json()
+    assert discounted["fee_due"] == 1400 and discounted["discount_applied"] == 100
+
+    reset = (await client.delete("/api/admin/fee-phase", headers=ADMIN)).json()
+    assert reset["is_custom"] is False and reset["fee_label"] == "Early Bird"
+    assert reset["base_fee"] == 1000 and reset["kva_fee"] == 600
+    cfg = (await client.get("/api/config")).json()
+    assert cfg["fee_label"] == "Early Bird" and cfg["base_fee"] == 1000 and cfg["kva_fee"] == 600
+
+    # Existing registrations still keep their snapshot after resetting the phase.
+    new_status = (await client.post("/api/status/lookup", json={
+        "email": "delegate2@example.com", "registration_id": second["id"],
+    })).json()
+    assert new_status["fee_due"] == 1500 and new_status["fee_phase"] == "Regular Phase"
+
+
+async def test_fee_phase_admin_requires_key_and_valid_values(client):
+    payload = {"fee_label": "Regular", "base_fee": 1500, "kva_fee": 900}
+    assert (await client.put("/api/admin/fee-phase", json=payload)).status_code == 403
+    assert (await client.delete("/api/admin/fee-phase")).status_code == 403
+    for bad in (
+        {"fee_label": "   ", "base_fee": 1500, "kva_fee": 900},
+        {"fee_label": "Regular", "base_fee": -1, "kva_fee": 900},
+        {"fee_label": "Regular", "base_fee": 1500, "kva_fee": "abc"},
+    ):
+        assert (await client.put("/api/admin/fee-phase", headers=ADMIN, json=bad)).status_code == 422
+
+
 async def test_status_lookup_returns_whole_fee(client):
     first = (await client.post("/api/registrations", json=reg_payload(1))).json()
     status = (await client.post("/api/status/lookup", json={
@@ -235,7 +304,8 @@ async def test_revoke_frees_slot(client):
 # ---------- admin security ----------
 ADMIN_GETS = ["/api/registrations", "/api/campus-ambassadors", "/api/admin/payments", "/api/admin/portfolios",
               "/api/admin/allotment/stats", "/api/admin/allotment/queue", "/api/admin/email-log",
-              "/api/admin/registrations.csv", "/api/admin/registrations.xlsx", "/api/admin/discount-codes"]
+              "/api/admin/registrations.csv", "/api/admin/registrations.xlsx", "/api/admin/discount-codes",
+              "/api/admin/fee-phase"]
 
 
 @pytest.mark.parametrize("path", ADMIN_GETS)
@@ -340,6 +410,7 @@ async def test_excel_export_contains_registrations_allotments_and_cas(client):
     reg_rows = list(wb["Registrations"].iter_rows(values_only=True))
     assert reg_rows[0][0] == "Reg ID" and len(reg_rows) == 3
     assert "Pay Amount" not in reg_rows[0]
+    assert reg_rows[0][-1] == "Registration Phase"
     emails = {row[3] for row in reg_rows[1:]}
     assert emails == {"delegate1@example.com", "delegate2@example.com"}
 

@@ -22,12 +22,14 @@ Edit `backend/.env` and restart the backend (`.env.example` explains every line)
 |---|---|
 | UPI ID / QR / payee name | `UPI_ID`, `UPI_PAYEE_NAME` (QR is generated from these) |
 | Email account | `EMAIL_PROVIDER`, `EMAIL_API_KEY` (Brevo) or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_USE_TLS` (SMTP), `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` |
-| Fees and label | `BASE_FEE`, `KVA_FEE`, `FEE_LABEL` |
+| Fees and phase label (defaults) | `BASE_FEE`, `KVA_FEE`, `FEE_LABEL` (Admin → Phase & fees can override live; existing registrations keep their fee) |
 | WhatsApp / contact email / dates / venue / countdown | `WHATSAPP_NUMBER`, `CONTACT_EMAIL`, `EVENT_DATES`, `EVENT_VENUE`, `EVENT_START` |
 | Admin password, KVA code | `ADMIN_KEY`, `KVA_ACCESS_CODE` |
 
-Managed in the **/admin** panel (stored in the database): committees and portfolios (Portfolios tab,
-CSV import), discount codes (Discount codes tab), payments, allotments.
+Managed in the **/admin** panel (stored in the database): active registration phase and fees
+(Phase & fees tab), committees and portfolios (Portfolios tab, CSV import), discount codes
+(Discount codes tab), payments, allotments. Changing the phase/fees affects only new registrations;
+existing registrations keep their stored fee and phase.
 Still in code: the list of people in the WhatsApp menu (`frontend/src/components/landing/contacts.js`),
 images (`frontend/public/images/`), and page wording. These need `npm run build` after editing.
 
@@ -49,5 +51,5 @@ Summary, Registrations, Allotments & Attendance, and Campus Ambassadors; CSV exp
 The server prints warnings at startup for anything above that is missing.
 
 ## Automated tests
-`cd backend && pip install -r requirements-dev.txt && pytest` — 52 tests covering registration, KVA/discount
+`cd backend && pip install -r requirements-dev.txt && pytest` — 58 tests covering registration, phase/fee changes, KVA/discount
 rules, payments, allotment capacity, admin security, CSV/Excel exports, email, and site serving (no real database or email needed).

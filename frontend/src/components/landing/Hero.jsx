@@ -132,7 +132,7 @@ export const Hero = ({ onRegister, onKvaRegister }) => {
               </>
             ) : (
               <span data-testid="countdown-open" className="font-display text-2xl sm:text-3xl font-bold text-white">
-                Early Bird Registrations <span className="text-[#A9E2F5]">Open Now</span>
+                {site.fee_label} Registrations <span className="text-[#A9E2F5]">Open Now</span>
               </span>
             )}
           </div>

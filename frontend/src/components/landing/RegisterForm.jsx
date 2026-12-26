@@ -171,7 +171,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
           </p>
           {kva && (
             <p className="mt-2 text-[#4A4E69] text-sm sm:text-base">
-              Special early bird fee for KVA students: <strong className="text-[#0B3D66]">&#8377;{site.kva_fee}</strong>
+              Special {site.fee_label.toLowerCase()} fee for KVA students: <strong className="text-[#0B3D66]">&#8377;{site.kva_fee}</strong>
             </p>
           )}
           {!kva && (
@@ -591,7 +591,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4A4E69]">
-                    {kva ? "KVA student fee" : "Early bird fee"}
+                    {kva ? "KVA student fee" : `${site.fee_label} fee`}
                   </p>
                   <p data-testid="fee-summary" className="mt-1 font-display text-3xl font-bold text-[#0B3D66]">
                     &#8377;{feeDue}

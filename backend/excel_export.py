@@ -132,7 +132,7 @@ def _registration_rows(regs):
         "Reject Reason", "Waitlist", "Allotted Committee", "Allotted Portfolio",
         "Allotment Status", "Allotted At (IST)", "Allotted By", "Allotment Note",
         "Fully Registered", "Payment Screenshot URL", "Previous MUN Experience",
-        "Agreed to Terms", "Terms Accepted At (IST)",
+        "Agreed to Terms", "Terms Accepted At (IST)", "Registration Phase",
     ]
     rows = []
     for r in regs:
@@ -174,6 +174,7 @@ def _registration_rows(regs):
             r.get("previous_mun_experience", ""),
             bool(r.get("agreed_to_terms")),
             r.get("terms_accepted_at"),
+            r.get("fee_phase", ""),
         ])
     return headers, rows
 
