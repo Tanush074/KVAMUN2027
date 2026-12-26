@@ -43,6 +43,12 @@ tags are in `frontend/public/index.html` and `frontend/public/images/og-image.jp
 the venue change, update those base tags along with the page wording, then rebuild. `npm run build`
 automatically runs the SEO post-build step (`scripts/generate-seo.js`).
 
+On Render static hosting, keep these **Rewrite** rules in the Dashboard (above the catch-all
+`/* -> /index.html` rule) so slashless URLs serve their route-specific HTML instead of the home
+`index.html`: `/matrix -> /matrix/index.html`, `/status -> /status/index.html`,
+`/terms -> /terms/index.html`, `/kva -> /kva/index.html`, `/admin -> /admin/index.html`,
+`/a -> /a/index.html`.
+
 ## Sharing a running copy with teammates for testing
 * **Same Wi-Fi / quick:** run it as above and send `http://<your-computer-ip>:8000`.
 * **Anywhere:** run it, then `ngrok http 8000` or `cloudflared tunnel --url http://localhost:8000` and send the link.
