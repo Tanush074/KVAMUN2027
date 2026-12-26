@@ -14,6 +14,8 @@ export const Footer = () => {
             <img
               src={LOGO_SRC}
               alt="KVAMUN crest"
+              width="168"
+              height="168"
               className="h-14 w-14 rounded-full object-cover ring-2 ring-white/30"
             />
             <span className="font-display font-bold text-white text-lg">

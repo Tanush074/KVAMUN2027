@@ -717,12 +717,14 @@ async def test_frontend_serving(client, tmp_path, monkeypatch):
     import importlib
     build = tmp_path / "build"; (build / "static").mkdir(parents=True)
     (build / "index.html").write_text("<html>APP</html>"); (build / "static" / "a.js").write_text("x=1")
+    (build / "status").mkdir(); (build / "status" / "index.html").write_text("<html>STATUS</html>")
     (tmp_path / "secret.txt").write_text("SECRET")
     monkeypatch.setenv("FRONTEND_BUILD_DIR", str(build))
     mod = importlib.reload(server)
     import httpx
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=mod.app), base_url="http://t") as c:
-        assert (await c.get("/status")).text == "<html>APP</html>"
+        assert (await c.get("/status")).text == "<html>STATUS</html>"
+        assert (await c.get("/elsewhere")).text == "<html>APP</html>"
         assert (await c.get("/static/a.js")).text == "x=1"
         assert (await c.get("/static/missing.js")).status_code == 404
         assert (await c.get("/api/nope")).status_code == 404

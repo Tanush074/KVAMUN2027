@@ -42,6 +42,10 @@ export const Hero = ({ onRegister, onKvaRegister }) => {
       <img
         src="/images/mun-hero-bg.jpg"
         alt="KVA MUN delegates with certificates"
+        width="1249"
+        height="553"
+        fetchPriority="high"
+        decoding="async"
         className="hero-bg absolute inset-0 h-full w-full object-cover"
       />
       <div className="absolute inset-0 bg-gradient-to-r from-[#0B3D66]/90 via-[#0B3D66]/70 to-[#1D9BD8]/50" />
@@ -50,6 +54,8 @@ export const Hero = ({ onRegister, onKvaRegister }) => {
           <img
             src={LOGO_SRC}
             alt="KVAMUN crest"
+            width="168"
+            height="168"
             data-testid="hero-crest"
             className="kv-in h-20 w-20 sm:h-24 sm:w-24 rounded-full object-cover ring-2 ring-white/40 shadow-xl mb-8"
           />

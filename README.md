@@ -35,6 +35,14 @@ images (`frontend/public/images/`), and page wording. These need `npm run build`
 
 Test your email setup any time: `cd backend && python check_email.py you@example.com all`.
 
+## SEO
+Page titles, descriptions, canonical URLs, Open Graph/Twitter cards, `sitemap.xml` and per-route
+static HTML entries are generated at build time from `frontend/src/seo-routes.json`; `robots.txt`
+lives in `frontend/public/`. Event structured data (JSON-LD), the shared social image and base meta
+tags are in `frontend/public/index.html` and `frontend/public/images/og-image.jpg`. If event dates or
+the venue change, update those base tags along with the page wording, then rebuild. `npm run build`
+automatically runs the SEO post-build step (`scripts/generate-seo.js`).
+
 ## Sharing a running copy with teammates for testing
 * **Same Wi-Fi / quick:** run it as above and send `http://<your-computer-ip>:8000`.
 * **Anywhere:** run it, then `ngrok http 8000` or `cloudflared tunnel --url http://localhost:8000` and send the link.

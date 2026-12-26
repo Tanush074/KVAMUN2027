@@ -44,6 +44,8 @@ export const WhyAttend = () => (
             src={WHY_ATTEND_SRC}
             onError={withFallback(WHY_ATTEND_FALLBACK)}
             alt="KVA MUN delegate addressing the committee"
+            loading="lazy"
+            decoding="async"
             className="rounded-lg w-full object-cover shadow-[0_12px_30px_rgba(94,158,34,0.15)]"
           />
           <div className="absolute -bottom-6 -right-2 sm:-right-6 rounded-lg backdrop-blur-md bg-white/90 shadow-xl px-6 py-4 border border-[#E5E5E5]">

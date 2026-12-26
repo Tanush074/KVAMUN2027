@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useSearchParams, useNavigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
+import { SeoManager } from "@/components/SeoManager";
 import { Navbar } from "@/components/landing/Navbar";
 import { Hero } from "@/components/landing/Hero";
 import { Committees } from "@/components/landing/Committees";
@@ -91,6 +92,7 @@ function AdminShortLink() {
 function App() {
   return (
     <BrowserRouter>
+      <SeoManager />
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/" element={<Landing />} />

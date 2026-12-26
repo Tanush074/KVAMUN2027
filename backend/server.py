@@ -2376,6 +2376,10 @@ if _BUILD_INDEX.is_file():
         candidate = (FRONTEND_BUILD_DIR / full_path).resolve()
         if full_path and candidate.is_file() and FRONTEND_BUILD_DIR.resolve() in candidate.parents:
             return FileResponse(candidate)
+        if full_path and candidate.is_dir():
+            candidate_index = (candidate / "index.html").resolve()
+            if FRONTEND_BUILD_DIR.resolve() in candidate_index.parents and candidate_index.is_file():
+                return FileResponse(candidate_index)
         if Path(full_path).suffix:  # a missing .js/.css/.png must be a real 404, not the app page
             raise HTTPException(status_code=404, detail="Not found")
         return FileResponse(_BUILD_INDEX)

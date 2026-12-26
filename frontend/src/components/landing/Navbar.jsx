@@ -27,6 +27,8 @@ export const Navbar = ({ onRegister }) => {
       <img
         src={LOGO_SRC}
         alt="KVAMUN crest"
+        width="168"
+        height="168"
         className="h-11 w-11 rounded-full object-cover ring-2 ring-[#5E9E22]/30"
       />
       <span className="font-display font-bold text-[#0B3D66] text-lg leading-tight whitespace-nowrap">

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /a
+Disallow: /api/
+
+Sitemap: https://www.kvamun.com/sitemap.xml

@@ -1,0 +1,73 @@
+{
+  "siteUrl": "https://www.kvamun.com",
+  "siteName": "KVAMUN 2027",
+  "locale": "en_IN",
+  "image": {
+    "url": "https://www.kvamun.com/images/og-image.jpg",
+    "width": 1200,
+    "height": 630,
+    "alt": "Delegates at Kaanger Valley Academy Model United Nations"
+  },
+  "routes": [
+    {
+      "path": "/",
+      "title": "KVAMUN 2027 | Kaanger Valley Academy MUN, Raipur",
+      "description": "Register for KVAMUN 2027, the Kaanger Valley Academy Model United Nations in Raipur on 17–18 April 2027. Seven committees for Class 6–College.",
+      "robots": "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+      "indexable": true,
+      "changefreq": "weekly",
+      "priority": "1.0"
+    },
+    {
+      "path": "/matrix",
+      "title": "Portfolio Matrix | KVAMUN 2027",
+      "description": "Check live portfolio availability across all seven KVAMUN 2027 committees in Raipur before registering for the conference.",
+      "robots": "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+      "indexable": true,
+      "changefreq": "daily",
+      "priority": "0.8"
+    },
+    {
+      "path": "/status",
+      "title": "Check Registration Status | KVAMUN 2027",
+      "description": "Check your KVAMUN 2027 registration, payment verification and portfolio allotment status using your email and registration ID.",
+      "robots": "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+      "indexable": true,
+      "changefreq": "monthly",
+      "priority": "0.4"
+    },
+    {
+      "path": "/terms",
+      "title": "Terms & Conditions | KVAMUN 2027",
+      "description": "Read the KVAMUN 2027 terms for registration, payment, code of conduct, privacy, media and portfolio allotment for delegates and guardians.",
+      "robots": "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+      "indexable": true,
+      "changefreq": "monthly",
+      "priority": "0.5"
+    },
+    {
+      "path": "/kva",
+      "title": "KVA Student Registration | KVAMUN 2027",
+      "description": "Kaanger Valley Academy students can unlock the special KVA registration for KVAMUN 2027 using their school access code.",
+      "robots": "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+      "indexable": true,
+      "changefreq": "monthly",
+      "priority": "0.3"
+    },
+    {
+      "path": "/admin",
+      "title": "Admin | KVAMUN 2027",
+      "description": "Administration panel for KVAMUN 2027 registrations, payments, allotments and emails.",
+      "robots": "noindex, nofollow",
+      "indexable": false
+    },
+    {
+      "path": "/a",
+      "title": "Admin | KVAMUN 2027",
+      "description": "Administration panel for KVAMUN 2027 registrations, payments, allotments and emails.",
+      "robots": "noindex, nofollow",
+      "indexable": false,
+      "canonicalPath": "/admin"
+    }
+  ]
+}
