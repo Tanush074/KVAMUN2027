@@ -291,6 +291,7 @@ class PortfolioOut(PortfolioBase):
 
     id: str
     order: int = 0
+    stored_status: Optional[str] = None
 
     # Older bulk imports stored status: null; treat it as available instead of
     # letting response validation fail and taking the whole admin list down.
@@ -462,11 +463,10 @@ async def validate_discount_code(code: str = Query(min_length=2, max_length=40),
     }
 
 
-@api_router.get("/portfolio-matrix")
-async def portfolio_matrix():
-    """Live portfolio availability: a portfolio is taken once any registration prefers it."""
-    taken = {}
-    allotted_keys = set()
+async def _matrix_taken_counts() -> tuple[dict[tuple[str, str], int], set[tuple[str, str]]]:
+    """Per-portfolio demand counts used for public matrix and admin availability status."""
+    taken: dict[tuple[str, str], int] = {}
+    allotted_keys: set[tuple[str, str]] = set()
     regs = await db.registrations.find(
         {},
         {"_id": 0, "committee_preference": 1, "portfolio_preference": 1,
@@ -493,6 +493,31 @@ async def portfolio_matrix():
             if committee and portfolio:
                 key = (committee, portfolio.strip())
                 taken[key] = taken.get(key, 0) + 1
+    return taken, allotted_keys
+
+
+def _effective_portfolio_status(
+    stored_status: str,
+    slots: int,
+    taken_count: int,
+    has_allotment: bool,
+) -> str:
+    """Status shown to users: mirrors the public portfolio matrix availability."""
+    if stored_status in ("reserved", "inactive"):
+        return stored_status
+    if slots > 1:
+        if stored_status == "available" and max(0, slots - taken_count) <= 0:
+            return "allotted"
+        return stored_status
+    if has_allotment or taken_count > 0:
+        return "allotted"
+    return stored_status
+
+
+@api_router.get("/portfolio-matrix")
+async def portfolio_matrix():
+    """Live portfolio availability: a portfolio is taken once any registration prefers it."""
+    taken, allotted_keys = await _matrix_taken_counts()
 
     docs = await db.portfolios.find({"active": True}, {"_id": 0}).sort("order", ASCENDING).to_list(5000)
     committees = []
@@ -1998,6 +2023,17 @@ async def admin_list_portfolios(request: Request):
     docs = await db.portfolios.find({}, {"_id": 0}).sort(
         [("committee", ASCENDING), ("order", ASCENDING)]
     ).to_list(5000)
+    taken, allotted_keys = await _matrix_taken_counts()
+    for doc in docs:
+        stored = doc.get("status") or "available"
+        doc["stored_status"] = stored
+        key = (doc.get("committee"), (doc.get("name") or "").strip())
+        doc["status"] = _effective_portfolio_status(
+            stored,
+            int(doc.get("slots") or 1),
+            taken.get(key, 0),
+            key in allotted_keys,
+        )
     return docs
 
 

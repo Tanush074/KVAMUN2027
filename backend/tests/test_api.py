@@ -350,6 +350,33 @@ async def test_portfolio_crud_reflects_in_matrix_and_form_validation(client):
     assert (await client.delete(f"/api/admin/portfolios/{r.json()['id']}", headers=ADMIN)).status_code == 200
 
 
+async def test_admin_portfolio_status_mirrors_matrix(client):
+    async def rahul_gandhi():
+        rows = (await client.get("/api/admin/portfolios", headers=ADMIN)).json()
+        return next(p for p in rows if p["committee"] == "Lok Sabha" and p["name"] == "Rahul Gandhi")
+
+    before = await rahul_gandhi()
+    assert before["status"] == "available" and before["stored_status"] == "available"
+
+    reg = await _register(client, 1)
+    await client.post(f"/api/admin/payments/{reg['id']}/verify", json={}, headers=ADMIN)
+    await client.post(
+        f"/api/admin/allotment/{reg['id']}",
+        json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"},
+        headers=ADMIN,
+    )
+    after = await rahul_gandhi()
+    assert after["status"] == "allotted" and after["stored_status"] == "available"
+
+    # The manual admin status remains editable without losing the computed view.
+    updated = await client.put(
+        f"/api/admin/portfolios/{after['id']}", json={"status": "reserved"}, headers=ADMIN
+    )
+    assert updated.status_code == 200
+    reserved = await rahul_gandhi()
+    assert reserved["status"] == "reserved" and reserved["stored_status"] == "reserved"
+
+
 async def test_bulk_csv_import(client):
     csv_text = "committee,group,name,slots,active\nTest C,Grp,One,1,true\nTest C,Grp,Two,3,true\nTest C,Grp,,1,true\n"
     r = await client.post("/api/admin/portfolios/bulk", headers={**ADMIN, "content-type": "text/csv"}, content=csv_text)

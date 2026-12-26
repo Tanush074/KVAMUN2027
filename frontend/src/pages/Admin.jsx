@@ -295,7 +295,12 @@ export default function Admin() {
 
   const startEdit = (portfolio) => {
     setEditingId(portfolio.id);
-    setEditDraft({ name: portfolio.name, slots: portfolio.slots, active: portfolio.active, status: portfolio.status });
+    setEditDraft({
+      name: portfolio.name,
+      slots: portfolio.slots,
+      active: portfolio.active,
+      status: portfolio.stored_status || portfolio.status,
+    });
     setPfError("");
   };
 
@@ -391,6 +396,7 @@ export default function Admin() {
       });
       flash(`Registration for “${name}” deleted.`);
       load(key);
+      loadPortfolios(key);
     } catch (err) {
       fail(err, "Could not delete registration");
     }
@@ -428,6 +434,7 @@ export default function Admin() {
     const failed = results.filter((result) => result.status === "rejected").length;
     setSelectedRegs(new Set());
     await load(key);
+    loadPortfolios(key);
     if (failed) {
       setPfNotice("");
       setPfError(`${failed} registration${failed === 1 ? "" : "s"} could not be deleted.`);
@@ -472,26 +479,13 @@ export default function Admin() {
       flash("Payment rejected.");
       load(key);
       loadPayments(key, paymentsFilter);
+      loadPortfolios(key);
     } catch (err) {
       fail(err, "Could not reject payment");
     }
   };
 
   // ---------------- Allotment helpers ----------------
-
-  const loadAllotmentStats = async (k = key) => {
-    if (!k) return;
-    setAllotmentLoading(true);
-    try {
-      const { data } = await axios.get(`${API}/admin/allotment/stats`, { headers: { "x-admin-key": k } });
-      setAllotmentStats(data);
-      setAllotmentCommittees((data.committees || []).map((c) => c.committee));
-    } catch (err) {
-      setAllotmentError(errorDetail(err, "Could not load allotment stats"));
-    } finally {
-      setAllotmentLoading(false);
-    }
-  };
 
   const loadAllotmentQueue = async () => {
     if (!key) return;
@@ -550,7 +544,7 @@ export default function Admin() {
       setAllotmentNotice("Allotted — confirmation email sent.");
       setSelectedReg(null);
       setAllotmentConfirmLoading(false);
-      loadAllotmentStats();
+      load(key);
       loadAllotmentQueue();
       loadPortfolios(key);
     } catch (err) {
@@ -570,7 +564,7 @@ export default function Admin() {
       await axios.delete(`${API}/admin/allotment/${regId}`, { headers: { "x-admin-key": key } });
       setAllotmentNotice("Allotment revoked.");
       setSelectedReg(null);
-      loadAllotmentStats();
+      load(key);
       loadAllotmentQueue();
       loadPortfolios(key);
     } catch (err) {
