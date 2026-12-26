@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { ArrowLeft, RefreshCw, Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
+import { Footer } from "@/components/landing/Footer";
+import { PageHeader } from "@/components/landing/PageHeader";
+import { WhatsAppFloat } from "@/components/landing/WhatsAppFloat";
 import { API } from "@/lib/site";
 
 const REFRESH_MS = 30000;
@@ -89,35 +92,27 @@ export default function Matrix() {
   }, [data, active, query, onlyOpen]);
 
   return (
-    <div className="min-h-screen bg-[#F4F9F9] font-body">
-      {/* Header */}
-      <header className="bg-gradient-to-r from-[#0B3D66] to-[#1D9BD8] text-white">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-6 pb-8">
-          <a href="/" className="inline-flex items-center gap-1.5 text-sm text-white/80 hover:text-white">
-            <ArrowLeft className="h-4 w-4" /> KVAMUN 2027
-          </a>
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h1 className="font-display text-3xl sm:text-4xl font-bold">Portfolio Matrix</h1>
-              <p className="mt-1 text-sm text-white/80">See what&rsquo;s open across committees in real time.</p>
-            </div>
-            <button
-              onClick={load}
-              disabled={refreshing}
-              aria-label="Refresh"
-              className="inline-flex items-center gap-2 rounded-full bg-white/15 hover:bg-white/25 px-4 py-2 text-xs transition-colors"
-            >
-              <span className="h-2 w-2 rounded-full bg-[#9BE15D] animate-pulse" />
-              {updated ? `Live \u00b7 ${updated.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : "Loading"}
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#F4F9F9] font-body flex flex-col pt-16">
+      <PageHeader
+        eyebrow="Live availability"
+        title="Portfolio Matrix"
+        subtitle={"See what\u2019s open across committees in real time."}
+      >
+        <button
+          onClick={load}
+          disabled={refreshing}
+          aria-label="Refresh"
+          className="inline-flex items-center gap-2 rounded-full bg-white/15 hover:bg-white/25 px-4 py-2 text-xs transition-colors"
+        >
+          <span className="h-2 w-2 rounded-full bg-[#9BE15D] animate-pulse" />
+          {updated ? `Live \u00b7 ${updated.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : "Loading"}
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+        </button>
+      </PageHeader>
 
       {/* Sticky controls */}
-      <div className="sticky top-0 z-10 bg-[#F4F9F9]/95 backdrop-blur border-b border-[#E5E5E5]">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-3 space-y-3">
+      <div className="sticky top-16 z-40 bg-[#F4F9F9]/95 backdrop-blur border-b border-[#E5E5E5]">
+        <div className="max-w-7xl mx-auto px-6 md:px-12 py-3 space-y-3">
           <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none]">
             {(data || []).map((c) => (
               <button
@@ -159,7 +154,7 @@ export default function Matrix() {
         </div>
       </div>
 
-      <main className="max-w-6xl mx-auto px-5 sm:px-8 py-6">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-6 md:px-12 py-8">
         {/* Legend */}
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#4A4E69] mb-6">
           <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#5E9E22]" /> Available</span>
@@ -224,6 +219,8 @@ export default function Matrix() {
           Availability is live, but final allotment is by the Secretariat.
         </p>
       </main>
+      <Footer />
+      <WhatsAppFloat />
     </div>
   );
 }

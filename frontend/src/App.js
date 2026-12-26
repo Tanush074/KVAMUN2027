@@ -1,6 +1,6 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useSearchParams, useNavigate } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { Navbar } from "@/components/landing/Navbar";
 import { Hero } from "@/components/landing/Hero";
@@ -28,16 +28,8 @@ function Landing() {
     navigate("/kva");
   }, [navigate]);
 
-  useEffect(() => {
-    if (window.location.hash === "#register") {
-      const t = setTimeout(scrollToRegister, 200);
-      return () => clearTimeout(t);
-    }
-  }, [scrollToRegister]);
-
   return (
     <div className="App font-body">
-      <Navbar onRegister={scrollToRegister} />
       <Hero onRegister={scrollToRegister} onKvaRegister={goToKvaRegister} />
       <Committees />
       <WhyAttend />
@@ -51,6 +43,45 @@ function Landing() {
   );
 }
 
+// Keeps the same header mounted across every public page and handles in-page anchors.
+function PublicLayout() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const previousPath = useRef(location.pathname);
+
+  const scrollToRegister = useCallback(() => {
+    if (location.pathname === "/") {
+      document.getElementById("register")?.scrollIntoView({ behavior: "smooth" });
+    } else {
+      navigate("/#register");
+    }
+  }, [location.pathname, navigate]);
+
+  useEffect(() => {
+    const pathChanged = previousPath.current !== location.pathname;
+    previousPath.current = location.pathname;
+    if (location.hash) {
+      const id = decodeURIComponent(location.hash.slice(1));
+      const timer = setTimeout(() => {
+        document.getElementById(id)?.scrollIntoView({
+          behavior: pathChanged ? "instant" : "smooth",
+          block: "start",
+        });
+      }, pathChanged ? 100 : 0);
+      return () => clearTimeout(timer);
+    }
+    window.scrollTo(0, 0);
+    return undefined;
+  }, [location.pathname, location.hash]);
+
+  return (
+    <>
+      <Navbar onRegister={scrollToRegister} />
+      <Outlet />
+    </>
+  );
+}
+
 function AdminShortLink() {
   const [params] = useSearchParams();
   const k = params.get("k");
@@ -61,13 +92,15 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<Landing />} />
+          <Route path="/kva" element={<KvaRegister />} />
+          <Route path="/matrix" element={<Matrix />} />
+          <Route path="/status" element={<Status />} />
+          <Route path="/terms" element={<Terms />} />
+        </Route>
         <Route path="/admin" element={<Admin />} />
         <Route path="/a" element={<AdminShortLink />} />
-        <Route path="/kva" element={<KvaRegister />} />
-        <Route path="/matrix" element={<Matrix />} />
-        <Route path="/status" element={<Status />} />
-        <Route path="/terms" element={<Terms />} />
       </Routes>
       <Toaster position="top-center" richColors />
     </BrowserRouter>
