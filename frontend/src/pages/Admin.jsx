@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { API } from "@/lib/site";
+import { useTimedMessage } from "@/lib/useTimedMessage";
 import DiscountCodes from "@/pages/DiscountCodes";
 import FeePhaseSettings from "@/pages/FeePhaseSettings";
 
@@ -102,7 +103,7 @@ export default function Admin() {
   const [portfolios, setPortfolios] = useState([]);
   const [pfLoading, setPfLoading] = useState(false);
   const [pfError, setPfError] = useState("");
-  const [pfNotice, setPfNotice] = useState("");
+  const [pfNotice, setPfNotice, pfNoticeKey] = useTimedMessage();
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState({ name: "", slots: 1, active: true, status: "available" });
   const [newPf, setNewPf] = useState({ committee: "", group: "", name: "", slots: 1 });
@@ -168,7 +169,7 @@ export default function Admin() {
   const [allotmentLoading, setAllotmentLoading] = useState(false);
   const [allotmentConfirmLoading, setAllotmentConfirmLoading] = useState(false);
   const [allotmentError, setAllotmentError] = useState("");
-  const [allotmentNotice, setAllotmentNotice] = useState("");
+  const [allotmentNotice, setAllotmentNotice, allotmentNoticeKey] = useTimedMessage();
 
   // ---------------- Emails sub-section state ----------------
   const [emailLog, setEmailLog] = useState([]);
@@ -176,7 +177,7 @@ export default function Admin() {
   const [emailLogLoading, setEmailLogLoading] = useState(false);
   const [testEmail, setTestEmail] = useState("");
   const [testEmailLoading, setTestEmailLoading] = useState(false);
-  const [emailNotice, setEmailNotice] = useState("");
+  const [emailNotice, setEmailNotice, emailNoticeKey] = useTimedMessage();
   const [emailError, setEmailError] = useState("");
 
   const load = async (k) => {
@@ -941,7 +942,7 @@ export default function Admin() {
               <p data-testid="portfolio-error" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{pfError}</p>
             )}
             {pfNotice && (
-              <p data-testid="portfolio-notice" className="rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{pfNotice}</p>
+              <p key={pfNoticeKey} data-testid="portfolio-notice" className="kv-admin-notice rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{pfNotice}</p>
             )}
           </div>
         )}
@@ -1316,7 +1317,7 @@ export default function Admin() {
                   <p data-testid="portfolio-error" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{pfError}</p>
                 )}
                 {pfNotice && (
-                  <p data-testid="portfolio-notice" className="rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{pfNotice}</p>
+                  <p key={pfNoticeKey} data-testid="portfolio-notice" className="kv-admin-notice rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{pfNotice}</p>
                 )}
               </div>
 
@@ -1978,7 +1979,7 @@ export default function Admin() {
                 <p data-testid="allotment-error" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{allotmentError}</p>
               )}
               {allotmentNotice && (
-                <p data-testid="allotment-notice" className="mt-4 rounded-xl border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{allotmentNotice}</p>
+                <p key={allotmentNoticeKey} data-testid="allotment-notice" className="kv-admin-notice mt-4 rounded-xl border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{allotmentNotice}</p>
               )}
 
               {/* Two columns */}
@@ -2326,7 +2327,7 @@ export default function Admin() {
                 <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{emailError}</p>
               )}
               {emailNotice && (
-                <p className="mt-4 rounded-xl border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{emailNotice}</p>
+                <p key={emailNoticeKey} className="kv-admin-notice mt-4 rounded-xl border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">{emailNotice}</p>
               )}
 
               <div className="mt-5 overflow-x-auto rounded-xl border border-[#E5E5E5] bg-white">

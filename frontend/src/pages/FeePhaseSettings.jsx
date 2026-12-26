@@ -3,6 +3,7 @@ import axios from "axios";
 import { Info, Loader2, RotateCcw, Save } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { API } from "@/lib/site";
+import { useTimedMessage } from "@/lib/useTimedMessage";
 
 // Admin tab: switch the active registration phase and whole-rupee fees for new registrations.
 export default function FeePhaseSettings({ adminKey }) {
@@ -11,7 +12,7 @@ export default function FeePhaseSettings({ adminKey }) {
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice, noticeKey] = useTimedMessage();
   const [current, setCurrent] = useState(null);
   const [defaults, setDefaults] = useState(null);
   const [draft, setDraft] = useState({ fee_label: "", base_fee: "", kva_fee: "" });
@@ -213,7 +214,7 @@ export default function FeePhaseSettings({ adminKey }) {
         )}
 
         {notice && (
-          <p data-testid="fee-phase-notice" className="mt-4 rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">
+          <p key={noticeKey} data-testid="fee-phase-notice" className="kv-admin-notice mt-4 rounded-lg border border-[#5E9E22]/30 bg-[#5E9E22]/10 px-4 py-3 text-sm text-[#3F7014]">
             {notice}
           </p>
         )}

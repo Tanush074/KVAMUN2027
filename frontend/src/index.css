@@ -217,6 +217,18 @@ html {
     animation-delay: calc(var(--d, 0ms) + 300ms);
 }
 
+/* Admin confirmation banners: fade in, stay readable, then fade out. */
+@keyframes kv-admin-notice {
+    0%   { opacity: 0; transform: translateY(-4px); }
+    4%   { opacity: 1; transform: translateY(0); }
+    91%  { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(-4px); }
+}
+
+.kv-admin-notice {
+    animation: kv-admin-notice 8s ease both;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .eyebrow::after {
         transition: none;
@@ -240,6 +252,7 @@ html {
     .kv-in,
     .hero-bg,
     .kv-pop,
+    .kv-admin-notice,
     .terms-check[data-state="checked"] svg,
     .terms-shake {
         animation: none !important;
