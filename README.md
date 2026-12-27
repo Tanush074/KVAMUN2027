@@ -41,7 +41,8 @@ static HTML entries are generated at build time from `frontend/src/seo-routes.js
 lives in `frontend/public/`. Event structured data (JSON-LD), the shared social image and base meta
 tags are in `frontend/public/index.html` and `frontend/public/images/og-image.jpg`. If event dates or
 the venue change, update those base tags along with the page wording, then rebuild. `npm run build`
-automatically runs the SEO post-build step (`scripts/generate-seo.js`).
+automatically runs the SEO post-build step (`scripts/generate-seo.js`). `/terms` is intentionally
+`noindex, follow` and excluded from `sitemap.xml` so search results stay focused on the main pages.
 
 On Render static hosting, keep these **Rewrite** rules in the Dashboard (above the catch-all
 `/* -> /index.html` rule) so slashless URLs serve their route-specific HTML instead of the home

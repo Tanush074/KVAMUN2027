@@ -40,10 +40,8 @@
       "path": "/terms",
       "title": "Terms & Conditions | KVAMUN 2027",
       "description": "Read the KVAMUN 2027 terms for registration, payment, code of conduct, privacy, media and portfolio allotment for delegates and guardians.",
-      "robots": "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
-      "indexable": true,
-      "changefreq": "monthly",
-      "priority": "0.5"
+      "robots": "noindex, follow",
+      "indexable": false
     },
     {
       "path": "/kva",
