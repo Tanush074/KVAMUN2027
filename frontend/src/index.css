@@ -23,6 +23,31 @@ html {
     font-family: "IBM Plex Sans", sans-serif;
 }
 
+/* Committee pill strip on the Portfolio Matrix: always give desktop users a
+   visible horizontal scrollbar instead of hiding overflow completely. */
+.matrix-tabs-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #B8C4CC transparent;
+    overscroll-behavior-x: contain;
+}
+
+.matrix-tabs-scroll::-webkit-scrollbar {
+    height: 8px;
+}
+
+.matrix-tabs-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.matrix-tabs-scroll::-webkit-scrollbar-thumb {
+    background: #B8C4CC;
+    border-radius: 9999px;
+}
+
+.matrix-tabs-scroll::-webkit-scrollbar-thumb:hover {
+    background: #8CA3B2;
+}
+
 @layer base {
     :root {
         --background: 180 33% 97%;

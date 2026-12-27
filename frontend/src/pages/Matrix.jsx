@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
-import { RefreshCw, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
 import { Footer } from "@/components/landing/Footer";
 import { PageHeader } from "@/components/landing/PageHeader";
 import { WhatsAppFloat } from "@/components/landing/WhatsAppFloat";
@@ -35,6 +35,64 @@ export default function Matrix() {
   const [active, setActive] = useState(null);
   const [query, setQuery] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
+  const tabsRef = useRef(null);
+  const [tabsScroll, setTabsScroll] = useState({ left: false, right: false, overflowing: false });
+
+  const updateTabsScroll = useCallback(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const next = {
+      left: el.scrollLeft > 2,
+      right: maxScroll > 2 && el.scrollLeft < maxScroll - 2,
+      overflowing: maxScroll > 2,
+    };
+    setTabsScroll((prev) =>
+      prev.left === next.left && prev.right === next.right && prev.overflowing === next.overflowing
+        ? prev
+        : next
+    );
+  }, []);
+
+  const scrollTabs = (direction) => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const amount = Math.max(240, Math.round(el.clientWidth * 0.65));
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: direction * amount, behavior: reduced ? "auto" : "smooth" });
+  };
+
+  // Let a normal mouse wheel / trackpad scroll the committee pills sideways.
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return undefined;
+    updateTabsScroll();
+
+    const onWheel = (event) => {
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+      const raw = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? el.clientWidth : 1;
+      const delta = raw * unit;
+      if (!delta) return;
+      const atStart = el.scrollLeft <= 0;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+      if ((delta < 0 && atStart) || (delta > 0 && atEnd)) return;
+      event.preventDefault();
+      el.scrollLeft += delta;
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateTabsScroll) : null;
+    observer?.observe(el);
+    window.addEventListener("resize", updateTabsScroll);
+    const timer = window.setTimeout(updateTabsScroll, 250);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      observer?.disconnect();
+      window.removeEventListener("resize", updateTabsScroll);
+      window.clearTimeout(timer);
+    };
+  }, [data, updateTabsScroll]);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -113,23 +171,54 @@ export default function Matrix() {
       {/* Sticky controls */}
       <div className="sticky top-16 z-40 bg-[#F4F9F9]/95 backdrop-blur border-b border-[#E5E5E5]">
         <div className="max-w-7xl mx-auto px-6 md:px-12 py-3 space-y-3">
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none]">
-            {(data || []).map((c) => (
+          <div className="flex items-center gap-2">
+            {tabsScroll.overflowing && (
               <button
-                key={c.name}
-                onClick={() => setActive(c.name)}
-                className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                  active === c.name
-                    ? "bg-[#0B3D66] text-white"
-                    : "bg-white text-[#0B3D66] border border-[#E5E5E5] hover:border-[#1D9BD8]"
-                }`}
+                type="button"
+                onClick={() => scrollTabs(-1)}
+                disabled={!tabsScroll.left}
+                aria-label="Scroll committees left"
+                data-testid="committee-tabs-left"
+                className="hidden md:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E5E5] bg-white text-[#0B3D66] transition-colors hover:border-[#1D9BD8] disabled:cursor-not-allowed disabled:opacity-35"
               >
-                {c.name}
-                <span className={`ml-2 text-xs ${active === c.name ? "text-white/70" : "text-[#4A4E69]"}`}>
-                  {counts[c.name]?.open}/{counts[c.name]?.total}
-                </span>
+                <ChevronLeft className="h-4 w-4" />
               </button>
-            ))}
+            )}
+            <div
+              ref={tabsRef}
+              onScroll={updateTabsScroll}
+              data-testid="committee-tabs"
+              className="matrix-tabs-scroll flex min-w-0 flex-1 gap-2 overflow-x-auto pb-2 -mx-1 px-1"
+            >
+              {(data || []).map((c) => (
+                <button
+                  key={c.name}
+                  onClick={() => setActive(c.name)}
+                  className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                    active === c.name
+                      ? "bg-[#0B3D66] text-white"
+                      : "bg-white text-[#0B3D66] border border-[#E5E5E5] hover:border-[#1D9BD8]"
+                  }`}
+                >
+                  {c.name}
+                  <span className={`ml-2 text-xs ${active === c.name ? "text-white/70" : "text-[#4A4E69]"}`}>
+                    {counts[c.name]?.open}/{counts[c.name]?.total}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {tabsScroll.overflowing && (
+              <button
+                type="button"
+                onClick={() => scrollTabs(1)}
+                disabled={!tabsScroll.right}
+                aria-label="Scroll committees right"
+                data-testid="committee-tabs-right"
+                className="hidden md:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E5E5] bg-white text-[#0B3D66] transition-colors hover:border-[#1D9BD8] disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <div className="relative flex-1">
