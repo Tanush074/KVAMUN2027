@@ -291,7 +291,17 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
                 <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#5E9E22]" aria-hidden="true" />
                 <p className="text-sm sm:text-base leading-relaxed text-[#0B3D66]">
                   A <strong className="font-semibold">portfolio</strong> is the country, person or role you represent,
-                  e.g. India, USA, Photographer.
+                  e.g. India, USA, Photographer.{" "}
+                  <a
+                    href="/matrix"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="portfolio-matrix-link"
+                    className="font-semibold text-[#5E9E22] underline underline-offset-4 hover:text-[#4E861C]"
+                  >
+                    View the Portfolio Matrix
+                  </a>{" "}
+                  to explore all committees and available portfolios.
                 </p>
               </div>
 
