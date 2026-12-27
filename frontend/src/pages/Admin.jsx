@@ -1267,43 +1267,71 @@ export default function Admin() {
           >
             <Download className="h-4 w-4" /> Download Spreadsheet (CSV)
           </button>
-          <div className="mt-4 overflow-x-auto rounded-lg bg-white border border-[#E5E5E5]">
-            <table className="w-full" data-testid="ambassadors-table">
-              <thead className="border-b border-[#E5E5E5] bg-[#F4F9F9]">
-                <tr>
-                  <th className={th}>When</th><th className={th}>Name</th><th className={th}>Grade</th>
-                  <th className={th}>School</th><th className={th}>Contact</th><th className={th}>Email</th>
-                  <th className={th}>Experience</th><th className={th}>Why Join</th><th className={th}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ambassadors?.length === 0 && (
-                  <tr><td className={`${td} text-[#4A4E69]`} colSpan={9}>No applications yet.</td></tr>
-                )}
-                {ambassadors?.map((c) => (
-                  <tr key={c.id} className="border-b border-[#E5E5E5]/60 last:border-0 align-top">
-                    <td className={td}>{fmt(c.created_at)}</td>
-                    <td className={`${td} font-medium`}>{c.full_name}</td>
-                    <td className={td}>{c.grade}</td>
-                    <td className={td}>{c.school}</td>
-                    <td className={td}>{c.phone}</td>
-                    <td className={td}>{c.email}</td>
-                    <td className={`${td} whitespace-normal max-w-xs`}>{c.experience}</td>
-                    <td className={`${td} whitespace-normal max-w-xs`}>{c.why_join}</td>
-                    <td className={td}>
-                      <button
-                        type="button"
-                        onClick={() => deleteCampusAmbassador(c.id, c.full_name)}
-                        data-testid={`admin-delete-ca-${c.id}`}
-                        className="px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
-                      >
-                        <Trash2 className="h-3 w-3 mr-1" /> Delete
-                      </button>
-                    </td>
+          <div className="mt-4 overflow-hidden rounded-xl border border-[#E5E5E5] bg-white shadow-sm">
+            <div className="max-h-[70vh] overflow-auto">
+              <table className="w-full min-w-[1000px]" data-testid="ambassadors-table">
+                <thead className="sticky top-0 z-10 border-b border-[#E5E5E5] bg-[#F4F9F9]">
+                  <tr>
+                    <th className={regTh}>Applicant</th>
+                    <th className={regTh}>Experience</th>
+                    <th className={regTh}>Why Join</th>
+                    <th className={regTh}>Applied</th>
+                    <th className={`${regTh} text-right`}>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {ambassadors?.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-10 text-center text-sm text-[#4A4E69]">
+                        No applications yet.
+                      </td>
+                    </tr>
+                  )}
+                  {ambassadors?.map((c) => (
+                    <tr
+                      key={c.id}
+                      className="border-b border-[#E5E5E5]/60 align-top last:border-0 hover:bg-[#F4F9F9]/60"
+                    >
+                      <td className={regTd}>
+                        <div className="font-semibold text-[#0B3D66]">{c.full_name}</div>
+                        <div className="text-xs text-[#4A4E69]">{c.email}</div>
+                        <div className="text-xs text-[#4A4E69]">
+                          {[c.phone, c.grade].filter(Boolean).join(" · ")}
+                        </div>
+                        {c.school && (
+                          <div className="mt-1 max-w-[240px] whitespace-normal break-words text-[11px] text-[#4A4E69]">
+                            School: {c.school}
+                          </div>
+                        )}
+                      </td>
+                      <td className={regTd}>
+                        <div className="min-w-[260px] max-w-[440px] whitespace-pre-wrap break-words text-sm leading-relaxed text-[#4A4E69]">
+                          {c.experience || "—"}
+                        </div>
+                      </td>
+                      <td className={regTd}>
+                        <div className="min-w-[260px] max-w-[440px] whitespace-pre-wrap break-words text-sm leading-relaxed text-[#4A4E69]">
+                          {c.why_join || "—"}
+                        </div>
+                      </td>
+                      <td className={`${regTd} text-xs text-[#4A4E69]`}>
+                        <div>{fmt(c.created_at)}</div>
+                      </td>
+                      <td className={`${regTd} text-right`}>
+                        <button
+                          type="button"
+                          onClick={() => deleteCampusAmbassador(c.id, c.full_name)}
+                          data-testid={`admin-delete-ca-${c.id}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-red-100 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
+                        >
+                          <Trash2 className="h-3 w-3" /> Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
           </TabsContent>
