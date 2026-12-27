@@ -209,7 +209,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
         </Reveal>
 
         {done ? (
-          <PaymentStep reg={done} />
+          <PaymentStep reg={done} submitLabel="Submit registration" />
         ) : (
           <form data-testid="registration-form" onSubmit={submit} className="mt-10 space-y-6">
             {/* Your details */}
@@ -660,7 +660,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
                       <Loader2 className="h-4 w-4 animate-spin" /> Submitting...
                     </>
                   ) : (
-                    "Submit registration"
+                    "Continue registration"
                   )}
                 </button>
               </div>

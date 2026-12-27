@@ -13,7 +13,7 @@ const PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
 const copy = (text, msg) =>
   navigator.clipboard?.writeText(text).then(() => toast.success(msg)).catch(() => toast.error("Copy failed"));
 
-export const PaymentStep = ({ reg }) => {
+export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
   const info = useSiteConfig();
   const [utr, setUtr] = useState("");
   const [shot, setShot] = useState("");
@@ -159,7 +159,7 @@ export const PaymentStep = ({ reg }) => {
           )}
           <button type="submit" disabled={sending || utr.length !== 12}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#5E9E22] px-8 py-3 text-white font-semibold hover:bg-[#4E861C] transition-colors disabled:opacity-50">
-            {sending ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting...</> : "Submit payment"}
+            {sending ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting...</> : submitLabel}
           </button>
           <p className="text-xs text-[#4A4E69]">
             Paid but stuck? <a className="font-semibold text-[#5E9E22] underline underline-offset-4" target="_blank" rel="noopener noreferrer"
