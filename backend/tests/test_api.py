@@ -490,6 +490,57 @@ async def test_admin_portfolio_status_mirrors_matrix(client):
     assert reserved["status"] == "reserved" and reserved["stored_status"] == "reserved"
 
 
+async def test_admin_can_force_portfolio_available_over_preference_demand(client):
+    async def rahul_gandhi():
+        rows = (await client.get("/api/admin/portfolios", headers=ADMIN)).json()
+        return next(p for p in rows if p["committee"] == "Lok Sabha" and p["name"] == "Rahul Gandhi")
+
+    async def matrix_rahul():
+        matrix = (await client.get("/api/portfolio-matrix")).json()
+        ls = next(c for c in matrix["committees"] if c["name"] == "Lok Sabha")
+        return next(i for g in ls["groups"] for i in g["items"] if i["name"] == "Rahul Gandhi")
+
+    first = await _register(client, 1)
+    before = await rahul_gandhi()
+    assert before["status"] == "allotted" and before["stored_status"] == "available"
+    assert before["status_override"] is False
+    assert (await matrix_rahul())["available"] is False
+
+    # Admin explicitly picks Available -> it stays Available and opens again.
+    updated = await client.put(
+        f"/api/admin/portfolios/{before['id']}", json={"status": "available"}, headers=ADMIN
+    )
+    assert updated.status_code == 200
+    after = await rahul_gandhi()
+    assert after["status"] == "available" and after["stored_status"] == "available"
+    assert after["status_override"] is True
+    assert (await matrix_rahul())["available"] is True
+
+    # New delegates are not waitlisted for a manually opened single-slot portfolio.
+    second = await _register(client, 2)
+    assert second["waitlist"] is False
+
+    # Editing another field does not change the manual status back or forth.
+    renamed = await client.put(
+        f"/api/admin/portfolios/{after['id']}", json={"slots": 1}, headers=ADMIN
+    )
+    assert renamed.status_code == 200
+    still = await rahul_gandhi()
+    assert still["status"] == "available" and still["status_override"] is True
+
+    # A real allotment still takes precedence over the manual Available choice.
+    await client.post(f"/api/admin/payments/{first['id']}/verify", json={}, headers=ADMIN)
+    allotted = await client.post(
+        f"/api/admin/allotment/{first['id']}",
+        json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"},
+        headers=ADMIN,
+    )
+    assert allotted.status_code == 200
+    final = await rahul_gandhi()
+    assert final["status"] == "allotted"
+    assert (await matrix_rahul())["available"] is False
+
+
 async def test_bulk_csv_import(client):
     csv_text = "committee,group,name,slots,active\nTest C,Grp,One,1,true\nTest C,Grp,Two,3,true\nTest C,Grp,,1,true\n"
     r = await client.post("/api/admin/portfolios/bulk", headers={**ADMIN, "content-type": "text/csv"}, content=csv_text)

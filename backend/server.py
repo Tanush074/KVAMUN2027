@@ -292,6 +292,7 @@ class PortfolioOut(PortfolioBase):
     id: str
     order: int = 0
     stored_status: Optional[str] = None
+    status_override: bool = False
 
     # Older bulk imports stored status: null; treat it as available instead of
     # letting response validation fail and taking the whole admin list down.
@@ -511,10 +512,18 @@ def _effective_portfolio_status(
     slots: int,
     taken_count: int,
     has_allotment: bool,
+    status_override: bool = False,
 ) -> str:
-    """Status shown to users: mirrors the public portfolio matrix availability."""
+    """Status shown to users: mirrors the public portfolio matrix availability.
+
+    A manual admin choice of "available" keeps the portfolio open for new
+    preferences even when unpaid registrations already list it (unless a seat
+    has actually been allotted).
+    """
     if stored_status in ("reserved", "inactive"):
         return stored_status
+    if status_override and stored_status == "available" and not has_allotment:
+        return "available"
     if slots > 1:
         if stored_status == "available" and max(0, slots - taken_count) <= 0:
             return "allotted"
@@ -550,10 +559,13 @@ async def portfolio_matrix():
         group = committee["groups"][group_index[group_key]]
 
         key = (committee_name, item_name)
-        count = taken.get(key, 0)
         slots = int(doc.get("slots") or 1)
         status = doc.get("status", "available")
         has_allotment = key in allotted_keys
+        # An admin-forced Available portfolio ignores unpaid preference demand,
+        # but never overrides a seat that has actually been allotted.
+        force_open = bool(doc.get("status_override")) and status == "available" and not has_allotment
+        count = 0 if force_open else taken.get(key, 0)
         # Determine effective availability: reserved/allotted/inactive are not selectable
         is_taken = count > 0 or status in ("allotted", "reserved", "inactive")
         # slots > 1 keeps the original capacity response; single slots keep the boolean response.
@@ -659,7 +671,15 @@ async def create_registration(input: RegistrationCreate, background_tasks: Backg
         pf = await db.portfolios.find_one(
             {"committee": input.committee_preference, "name": input.portfolio_preference}, {"_id": 0}
         )
-        if pf and int(pf.get("slots", 1)) <= 1 and taken_count >= 1:
+        forced_open = bool(pf and pf.get("status_override") and (pf.get("status") or "available") == "available")
+        if forced_open:
+            held_count = await db.registrations.count_documents({
+                "allotment_status": "allotted",
+                "allotted_committee": input.committee_preference,
+                "allotted_portfolio": input.portfolio_preference,
+            })
+            forced_open = held_count == 0
+        if pf and not forced_open and int(pf.get("slots", 1)) <= 1 and taken_count >= 1:
             await db.registrations.update_one({"id": reg.id}, {"$set": {"waitlist": True}})
             reg.waitlist = True
     except Exception as exc:
@@ -2082,12 +2102,14 @@ async def admin_list_portfolios(request: Request):
     for doc in docs:
         stored = doc.get("status") or "available"
         doc["stored_status"] = stored
+        doc["status_override"] = bool(doc.get("status_override"))
         key = (doc.get("committee"), (doc.get("name") or "").strip())
         doc["status"] = _effective_portfolio_status(
             stored,
             int(doc.get("slots") or 1),
             taken.get(key, 0),
             key in allotted_keys,
+            doc["status_override"],
         )
     return docs
 
@@ -2115,6 +2137,10 @@ async def admin_update_portfolio(portfolio_id: str, request: Request, input: Por
     changes = input.model_dump(exclude_unset=True, exclude_none=True)
     if not changes:
         raise HTTPException(status_code=400, detail="No fields to update")
+    # An explicit admin status selection is a manual override (e.g. force a
+    # portfolio back to Available even when preferences already list it).
+    if "status" in input.model_fields_set:
+        changes["status_override"] = True
     existing = await db.portfolios.find_one({"id": portfolio_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Portfolio not found")

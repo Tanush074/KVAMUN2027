@@ -302,7 +302,7 @@ export default function Admin() {
       name: portfolio.name,
       slots: portfolio.slots,
       active: portfolio.active,
-      status: portfolio.stored_status || portfolio.status,
+      status: portfolio.status,
     });
     setPfError("");
   };
@@ -334,15 +334,20 @@ export default function Admin() {
   const saveEdit = async (portfolio) => {
     setPfError("");
     setPfNotice("");
+    const payload = {
+      name: editDraft.name.trim(),
+      slots: Number(editDraft.slots) || 1,
+      active: editDraft.active,
+    };
+    // Only send status when the admin actually changed it, so editing another
+    // field does not turn an auto-synced status into a manual override.
+    if (editDraft.status !== portfolio.status) {
+      payload.status = editDraft.status;
+    }
     try {
       await axios.put(
         `${API}/admin/portfolios/${portfolio.id}`,
-        {
-          name: editDraft.name.trim(),
-          slots: Number(editDraft.slots) || 1,
-          active: editDraft.active,
-          status: editDraft.status,
-        },
+        payload,
         { headers: { "x-admin-key": key } }
       );
       setEditingId(null);
