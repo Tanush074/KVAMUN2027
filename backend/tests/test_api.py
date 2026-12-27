@@ -45,6 +45,48 @@ async def test_terms_required(client):
     assert r.status_code == 400
 
 
+async def test_previous_mun_experience_required_with_na_option(client):
+    missing = reg_payload(1)
+    missing.pop("previous_mun_experience")
+    assert (await client.post("/api/registrations", json=missing)).status_code == 422
+    for blank in ("", "   ", "a"):
+        r = await client.post("/api/registrations", json=reg_payload(1, previous_mun_experience=blank))
+        assert r.status_code == 422, repr(blank)
+
+    na = await client.post("/api/registrations", json=reg_payload(1, previous_mun_experience="  NA  "))
+    assert na.status_code == 200 and na.json()["previous_mun_experience"] == "NA"
+    exp = await client.post("/api/registrations", json=reg_payload(
+        2, previous_mun_experience="  KVAMUN 2026 delegate, school MUN OC  ",
+    ))
+    assert exp.status_code == 200
+    assert exp.json()["previous_mun_experience"] == "KVAMUN 2026 delegate, school MUN OC"
+
+
+async def test_legacy_registration_without_experience_field_still_loads(client):
+    await server.db.registrations.insert_one({
+        "id": "KV27-LEGACY",
+        "full_name": "Old Delegate",
+        "email": "old@example.com",
+        "phone": "90000000999",
+        "guardian_name": "Guardian",
+        "guardian_phone": "9111111111",
+        "institution": "Test School",
+        "committee_preference": "Lok Sabha",
+        "portfolio_preference": "Rahul Gandhi",
+        "portfolio_preference_alt": "Amit Shah",
+        "created_at": "2026-12-01T10:00:00+00:00",
+    })
+    listed = await client.get("/api/registrations", headers=ADMIN)
+    assert listed.status_code == 200
+    row = next(r for r in listed.json() if r["id"] == "KV27-LEGACY")
+    assert row["previous_mun_experience"] is None
+    status = await client.post("/api/status/lookup", json={
+        "email": "old@example.com", "registration_id": "KV27-LEGACY",
+    })
+    assert status.status_code == 200
+    assert status.json()["previous_mun_experience"] is None
+
+
 async def test_duplicate_email_or_phone_rejected(client):
     assert (await client.post("/api/registrations", json=reg_payload(1))).status_code == 200
     same_email = reg_payload(2, email="DELEGATE1@example.com")

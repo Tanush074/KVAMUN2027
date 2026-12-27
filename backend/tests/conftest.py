@@ -69,6 +69,7 @@ def reg_payload(n=1, **over):
         "committee_preference": "Lok Sabha",
         "portfolio_preference": "Rahul Gandhi",
         "portfolio_preference_alt": "Amit Shah",
+        "previous_mun_experience": "KVAMUN 2026",
         "agreed_to_terms": True,
     }
     body.update(over)

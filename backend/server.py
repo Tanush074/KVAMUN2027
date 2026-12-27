@@ -366,8 +366,18 @@ class RegistrationCreate(BaseModel):
     kva_access: Optional[str] = Field(default=None, max_length=40)
     discount_code: Optional[str] = Field(default=None, max_length=40)
     referred_by: Optional[str] = Field(default=None, max_length=200)
-    previous_mun_experience: Optional[str] = Field(default=None)
+    previous_mun_experience: str = Field(min_length=2, max_length=1000)
     agreed_to_terms: bool = False
+
+    @field_validator("previous_mun_experience", mode="before")
+    @classmethod
+    def _clean_previous_mun_experience(cls, value):
+        if value is None:
+            raise ValueError("Please share your previous MUN experience, or write NA if you have none")
+        cleaned = str(value).strip()
+        if len(cleaned) < 2:
+            raise ValueError("Please share your previous MUN experience, or write NA if you have none")
+        return cleaned
 
 
 class Registration(BaseModel):

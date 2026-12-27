@@ -80,6 +80,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
   const [termsError, setTermsError] = useState(false);
   const [termsShake, setTermsShake] = useState(0);
   const termsRef = useRef(null);
+  const experienceRef = useRef(null);
   const [done, setDone] = useState(null);
 
   useEffect(() => {
@@ -126,6 +127,12 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
       toast.error("Please choose a portfolio preference for your second committee");
       return;
     }
+    if (form.previous_mun_experience.trim().length < 2) {
+      toast.error("Please share your previous MUN experience, or write NA if you have none");
+      experienceRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("previous_mun_experience")?.focus({ preventScroll: true });
+      return;
+    }
     if (!termsAccepted) {
       setTermsError(true);
       setTermsShake((n) => n + 1);
@@ -146,6 +153,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
         portfolio_preference_2: form.portfolio_preference_2.trim() || null,
         discount_code: form.discount_code.trim() || null,
         referred_by: form.referred_by.trim() || null,
+        previous_mun_experience: form.previous_mun_experience.trim(),
       });
       setDone(data);
       toast.success("Registration received!");
@@ -504,18 +512,34 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
                     )}
                   </div>
                 )}
-                <div className="space-y-2 md:col-span-2">
+                <div className="space-y-2 md:col-span-2" ref={experienceRef}>
                   <Label htmlFor="previous_mun_experience" className="text-[#0B3D66]">
-                    Previous MUN experience <span className="text-[#4A4E69] font-normal">(optional)</span>
+                    Previous MUN experience <span className="text-[#5E9E22] font-semibold">*</span>
                   </Label>
                   <Textarea
                     id="previous_mun_experience"
                     data-testid="input-previous-mun-experience"
-                    placeholder="e.g. KVAMUN 2026, Yale MUN 2025, Harvard MUN 2024"
+                    required
+                    minLength={2}
+                    maxLength={1000}
+                    aria-required="true"
+                    placeholder="e.g. KVAMUN 2026, Yale MUN 2025, Harvard MUN 2024 — write NA if this is your first MUN"
                     value={form.previous_mun_experience}
                     onChange={set("previous_mun_experience")}
                     className={inputCls}
                   />
+                  <p className="text-xs leading-relaxed text-[#4A4E69]">
+                    List any past MUNs, conferences, or organising roles you have been part of. If you have no
+                    prior experience, simply write <strong className="text-[#0B3D66]">NA</strong>.
+                  </p>
+                  <div className="flex items-start gap-3 rounded-xl border border-[#A8D58A]/50 bg-[#EAF5E4] px-4 py-3">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#5E9E22]" aria-hidden="true" />
+                    <p className="text-xs leading-relaxed text-[#0B3D66] sm:text-sm">
+                      <strong className="font-semibold">Recommended:</strong> Writing your previous MUN experience
+                      in detail is highly encouraged — it helps the Secretariat understand your background and
+                      consider your preferences when allotting your desired portfolio.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
