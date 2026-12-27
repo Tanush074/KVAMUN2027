@@ -1037,6 +1037,16 @@ class PaymentAdminAction(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=500)
 
 
+class PaymentManualUtr(BaseModel):
+    """Admin records a UPI transaction ID manually for a delegate who paid later."""
+    utr: str = Field(min_length=12, max_length=12, pattern=r"^\d{12}$")
+
+    @field_validator("utr", mode="before")
+    @classmethod
+    def _strip_utr(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
 class EmailTestRequest(BaseModel):
     """Test email request."""
     to: EmailStr
@@ -1133,6 +1143,41 @@ async def admin_verify_payment(reg_id: str, input: PaymentAdminAction, request: 
     )
     # No email is sent when a payment is verified (only the two automatic emails are used).
     return {"status": "success", "message": f"Payment for {reg_id} verified."}
+
+
+@api_router.post("/admin/payments/{reg_id}/record-utr")
+async def admin_record_manual_utr(reg_id: str, input: PaymentManualUtr, request: Request):
+    """Admin manually records a UTR for a delegate who paid later; marks payment verified."""
+    require_admin(request)
+    reg = await db.registrations.find_one({"id": reg_id}, {"_id": 0})
+    if not reg:
+        raise HTTPException(status_code=404, detail="Registration not found")
+    if reg.get("payment_status") == "verified":
+        raise HTTPException(status_code=400, detail="Payment already verified")
+    # Reject duplicate UTRs across all registrations
+    existing = await db.registrations.find_one({"utr": input.utr, "id": {"$ne": reg_id}}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=409, detail="This UTR is already used by another registration")
+    now = datetime.now(timezone.utc)
+    update_fields = {
+        "payment_status": "verified",
+        "utr": input.utr,
+        "payment_submitted_at": now.isoformat(),
+        "verified_at": now.isoformat(),
+        "verified_by": "admin",
+        "reject_reason": None,
+        "fully_registered": reg.get("allotment_status") == "allotted",
+    }
+    try:
+        await db.registrations.update_one({"id": reg_id}, {"$set": update_fields})
+    except DuplicateKeyError:
+        raise HTTPException(status_code=409, detail="This UTR is already used by another registration")
+    # No email is sent on manual payment verification (only the two automatic emails are used).
+    return {
+        "status": "success",
+        "message": f"UTR {input.utr} recorded and payment for {reg_id} marked verified.",
+        "utr": input.utr,
+    }
 
 
 @api_router.post("/admin/payments/{reg_id}/reject")

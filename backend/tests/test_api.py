@@ -234,6 +234,77 @@ async def test_duplicate_utr_rejected(client):
     assert r.status_code == 409
 
 
+async def test_admin_can_record_manual_utr_and_marks_payment_verified(client, sent_emails):
+    reg = await _register(client)
+    rid = reg["id"]
+
+    status = (await client.post("/api/status/lookup", json={
+        "email": "delegate1@example.com", "registration_id": rid,
+    })).json()
+    assert status["payment_status"] == "unpaid" and status["utr"] is None
+
+    assert (await client.post(f"/api/admin/payments/{rid}/record-utr", json={"utr": "888888888888"})).status_code == 403
+    assert (await client.post(f"/api/admin/payments/{rid}/record-utr", json={"utr": "123"}, headers=ADMIN)).status_code == 422
+
+    before = len(sent_emails)
+    recorded = await client.post(
+        f"/api/admin/payments/{rid}/record-utr", json={"utr": " 888888888888 "}, headers=ADMIN
+    )
+    assert recorded.status_code == 200
+    await asyncio.sleep(0.05)
+    assert len(sent_emails) == before  # only the two automatic emails exist; manual verification sends none
+
+    status = (await client.post("/api/status/lookup", json={
+        "email": "delegate1@example.com", "registration_id": rid,
+    })).json()
+    assert status["payment_status"] == "verified" and status["utr"] == "888888888888"
+    assert status["reject_reason"] is None and status["verified_at"] and status["payment_submitted_at"]
+    assert status["fully_registered"] is False  # verified, but no portfolio allotted yet
+
+    listed = (await client.get("/api/admin/payments", headers=ADMIN)).json()
+    row = next(r for r in listed if r["id"] == rid)
+    assert row["payment_status"] == "verified" and row["utr"] == "888888888888"
+
+    # A verified registration can no longer be edited or resubmitted from the status page flow.
+    assert (await client.post(f"/api/admin/payments/{rid}/record-utr", json={"utr": "999999999999"}, headers=ADMIN)).status_code == 400
+    assert (await client.post(f"/api/registrations/{rid}/payment", json={"utr": "777777777777"})).status_code == 400
+
+    # Duplicate UTRs are still blocked when recorded manually.
+    other = await _register(client, 2)
+    dup = await client.post(
+        f"/api/admin/payments/{other['id']}/record-utr", json={"utr": "888888888888"}, headers=ADMIN
+    )
+    assert dup.status_code == 409
+    other_status = (await client.post("/api/status/lookup", json={
+        "email": "delegate2@example.com", "registration_id": other["id"],
+    })).json()
+    assert other_status["payment_status"] == "unpaid" and other_status["utr"] is None
+
+
+async def test_admin_manual_utr_can_recover_rejected_payment_and_allow_allotment(client):
+    reg = await _register(client)
+    rid = reg["id"]
+    await client.post(f"/api/registrations/{rid}/payment", json={"utr": "111111111111"})
+    await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "UTR not found"}, headers=ADMIN)
+
+    recorded = await client.post(
+        f"/api/admin/payments/{rid}/record-utr", json={"utr": "222222222222"}, headers=ADMIN
+    )
+    assert recorded.status_code == 200
+    status = (await client.post("/api/status/lookup", json={
+        "email": "delegate1@example.com", "registration_id": rid,
+    })).json()
+    assert status["payment_status"] == "verified" and status["utr"] == "222222222222"
+    assert status["reject_reason"] is None
+
+    allot = await client.post(
+        f"/api/admin/allotment/{rid}",
+        json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"},
+        headers=ADMIN,
+    )
+    assert allot.status_code == 200 and allot.json()["fully_registered"] is True
+
+
 async def test_screenshot_url_must_be_https(client):
     reg = await _register(client)
     for bad in ("javascript:alert(1)", "http://x.com/a.png", "ftp://x/a.png"):

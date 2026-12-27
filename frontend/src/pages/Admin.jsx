@@ -120,6 +120,9 @@ export default function Admin() {
   const [, setPaymentsLoading] = useState(false);
   const [paymentsStats, setPaymentsStats] = useState({ total: 0, pending: 0, verified: 0, rejected: 0 });
   const [exporting, setExporting] = useState("");
+  const [editingUtrId, setEditingUtrId] = useState(null);
+  const [utrDraft, setUtrDraft] = useState("");
+  const [utrSaving, setUtrSaving] = useState(false);
 
   // Registrations search/filter and selection
   const [regSearch, setRegSearch] = useState("");
@@ -482,6 +485,34 @@ export default function Admin() {
       loadPortfolios(key);
     } catch (err) {
       fail(err, "Could not reject payment");
+    }
+  };
+
+  const saveManualUtr = async (regId) => {
+    const utr = utrDraft.replace(/\D/g, "");
+    if (!/^\d{12}$/.test(utr)) {
+      fail({ response: { data: { detail: "UTR must be exactly 12 digits." } } }, "Could not record UTR");
+      return;
+    }
+    setUtrSaving(true);
+    setPfError("");
+    setPfNotice("");
+    try {
+      await axios.post(
+        `${API}/admin/payments/${regId}/record-utr`,
+        { utr },
+        { headers: { "x-admin-key": key } }
+      );
+      setEditingUtrId(null);
+      setUtrDraft("");
+      flash("UTR recorded — payment marked verified.");
+      load(key);
+      loadPayments(key, paymentsFilter);
+      loadPortfolios(key);
+    } catch (err) {
+      fail(err, "Could not record UTR");
+    } finally {
+      setUtrSaving(false);
     }
   };
 
@@ -1775,6 +1806,10 @@ export default function Admin() {
                   Excel includes Summary, Registrations, Allotments &amp; Attendance (with blank Present / Remarks
                   columns for check-in) and Campus Ambassadors sheets.
                 </p>
+                <p className="mt-2 text-xs text-[#4A4E69]">
+                  Unpaid delegates can still pay from the Status page. Use <strong>Add UTR</strong> when a delegate
+                  pays later — it records the 12-digit UTR and marks their payment verified.
+                </p>
               </div>
 
               {/* Payments Table */}
@@ -1809,47 +1844,111 @@ export default function Admin() {
                               {r.payment_status.replace("_", " ").toUpperCase()}
                             </span>
                           </td>
-                          <td className={td}>{r.utr || "—"}</td>
+                          <td className={td}>
+                            {editingUtrId === r.id ? (
+                              <Input
+                                autoFocus
+                                value={utrDraft}
+                                onChange={(e) => setUtrDraft(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    saveManualUtr(r.id);
+                                  } else if (e.key === "Escape") {
+                                    setEditingUtrId(null);
+                                    setUtrDraft("");
+                                  }
+                                }}
+                                inputMode="numeric"
+                                maxLength={12}
+                                placeholder="12-digit UTR"
+                                aria-label={`UTR for ${r.full_name}`}
+                                data-testid={`admin-utr-input-${r.id}`}
+                                className="h-8 w-36 bg-white border-[#E5E5E5] font-mono text-xs text-[#0B3D66]"
+                              />
+                            ) : (
+                              r.utr || "—"
+                            )}
+                          </td>
                           <td className={td}>{r.payment_submitted_at ? new Date(r.payment_submitted_at).toLocaleString("en-IN") : "—"}</td>
                           <td className={`${td} text-right`}>
-                            {r.payment_status === "pending_verification" && (
+                            {editingUtrId === r.id ? (
                               <>
                                 <button
-                                  onClick={() => verifyPayment(r.id)}
-                                  data-testid={`admin-verify-payment-${r.id}`}
-                                  className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5E9E22]/10 text-[#3F7014] text-xs font-medium border border-[#5E9E22]/30 hover:bg-[#5E9E22]/20 transition-colors"
+                                  onClick={() => saveManualUtr(r.id)}
+                                  disabled={utrSaving || utrDraft.length !== 12}
+                                  data-testid={`admin-save-utr-${r.id}`}
+                                  className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5E9E22]/10 text-[#3F7014] text-xs font-medium border border-[#5E9E22]/30 hover:bg-[#5E9E22]/20 transition-colors disabled:opacity-50"
                                 >
-                                  Verify
+                                  {utrSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save UTR"}
                                 </button>
                                 <button
                                   onClick={() => {
-                                    const reason = window.prompt(
-                                      "Reject reason (optional):",
-                                      "The UTR you submitted wasn't found. Please check and resubmit."
-                                    );
-                                    if (reason !== null) rejectPayment(r.id, reason);
+                                    setEditingUtrId(null);
+                                    setUtrDraft("");
                                   }}
-                                  data-testid={`admin-reject-payment-${r.id}`}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
+                                  data-testid={`admin-cancel-utr-${r.id}`}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#F4F9F9] text-[#4A4E69] text-xs font-medium border border-[#E5E5E5] hover:bg-[#E5E5E5] transition-colors"
                                 >
-                                  Reject
+                                  Cancel
                                 </button>
                               </>
-                            )}
-                            {r.payment_status === "rejected" && (
-                              <button
-                                onClick={() => {
-                                  const reason = window.prompt(
-                                    "Reject reason (optional):",
-                                    "The UTR you submitted wasn't found. Please check and resubmit."
-                                  );
-                                  if (reason !== null) rejectPayment(r.id, reason);
-                                }}
-                                data-testid={`admin-rereject-payment-${r.id}`}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
-                              >
-                                Reject Again
-                              </button>
+                            ) : (
+                              <>
+                                {r.payment_status === "pending_verification" && (
+                                  <>
+                                    <button
+                                      onClick={() => verifyPayment(r.id)}
+                                      data-testid={`admin-verify-payment-${r.id}`}
+                                      className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5E9E22]/10 text-[#3F7014] text-xs font-medium border border-[#5E9E22]/30 hover:bg-[#5E9E22]/20 transition-colors"
+                                    >
+                                      Verify
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        const reason = window.prompt(
+                                          "Reject reason (optional):",
+                                          "The UTR you submitted wasn't found. Please check and resubmit."
+                                        );
+                                        if (reason !== null) rejectPayment(r.id, reason);
+                                      }}
+                                      data-testid={`admin-reject-payment-${r.id}`}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
+                                    >
+                                      Reject
+                                    </button>
+                                  </>
+                                )}
+                                {(r.payment_status === "unpaid" || r.payment_status === "rejected") && (
+                                  <button
+                                    onClick={() => {
+                                      setEditingUtrId(r.id);
+                                      setUtrDraft("");
+                                      setPfError("");
+                                      setPfNotice("");
+                                    }}
+                                    data-testid={`admin-add-utr-${r.id}`}
+                                    className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#1D9BD8]/10 text-[#0B6FA4] text-xs font-medium border border-[#1D9BD8]/30 hover:bg-[#1D9BD8]/20 transition-colors"
+                                  >
+                                    Add UTR
+                                  </button>
+                                )}
+                                {r.payment_status === "rejected" && (
+                                  <button
+                                    onClick={() => {
+                                      const reason = window.prompt(
+                                        "Reject reason (optional):",
+                                        "The UTR you submitted wasn't found. Please check and resubmit."
+                                      );
+                                      if (reason !== null) rejectPayment(r.id, reason);
+                                    }}
+                                    data-testid={`admin-rereject-payment-${r.id}`}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
+                                  >
+                                    Reject Again
+                                  </button>
+                                )}
+                              </>
                             )}
                             {r.payment_screenshot_url && (
                               <a
