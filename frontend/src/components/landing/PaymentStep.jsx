@@ -120,7 +120,7 @@ export const PaymentStep = ({ reg, autoFocusPayment = false }) => {
         </h3>
         <p className="mt-2 text-sm sm:text-base text-[#4A4E69]">
           Committee: <strong>{reg.committee_preference}</strong>
-          {reg.waitlist && <> &middot; <span className="text-[#B45309] font-medium">Waitlisted (portfolio already requested)</span></>}
+          {reg.waitlist && <> &middot; <span className="text-[#B45309] font-medium">Waitlisted (portfolio already allotted)</span></>}
         </p>
         {reg.payment_status === "rejected" && reg.reject_reason && (
           <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 text-left">

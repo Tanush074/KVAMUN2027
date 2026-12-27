@@ -292,7 +292,6 @@ class PortfolioOut(PortfolioBase):
     id: str
     order: int = 0
     stored_status: Optional[str] = None
-    status_override: bool = False
 
     # Older bulk imports stored status: null; treat it as available instead of
     # letting response validation fail and taking the whole admin list down.
@@ -475,36 +474,12 @@ async def validate_discount_code(code: str = Query(min_length=2, max_length=40),
 
 
 async def _matrix_taken_counts() -> tuple[dict[tuple[str, str], int], set[tuple[str, str]]]:
-    """Per-portfolio demand counts used for public matrix and admin availability status."""
-    taken: dict[tuple[str, str], int] = {}
-    allotted_keys: set[tuple[str, str]] = set()
-    regs = await db.registrations.find(
-        {},
-        {"_id": 0, "committee_preference": 1, "portfolio_preference": 1,
-         "portfolio_preference_alt": 1, "committee_preference_2": 1,
-         "portfolio_preference_2": 1, "waitlist": 1, "payment_status": 1,
-         "allotment_status": 1, "allotted_committee": 1, "allotted_portfolio": 1},
-    ).to_list(10000)
-    for r in regs:
-        # An allotted registration counts only its final allotment; every other
-        # registration keeps counting its stated preferences (minus waitlisted/rejected).
-        if r.get("allotment_status") == "allotted" and r.get("allotted_committee") and r.get("allotted_portfolio"):
-            key = (r.get("allotted_committee"), r.get("allotted_portfolio").strip())
-            taken[key] = taken.get(key, 0) + 1
-            allotted_keys.add(key)
-            continue
-        if r.get("waitlist") is True or r.get("payment_status") == "rejected":
-            continue
-        pairs = [
-            (r.get("committee_preference"), r.get("portfolio_preference")),
-            (r.get("committee_preference"), r.get("portfolio_preference_alt")),
-            (r.get("committee_preference_2"), r.get("portfolio_preference_2")),
-        ]
-        for committee, portfolio in pairs:
-            if committee and portfolio:
-                key = (committee, portfolio.strip())
-                taken[key] = taken.get(key, 0) + 1
-    return taken, allotted_keys
+    """Per-portfolio allotment counts used for public matrix and admin status.
+
+    Preferences alone never mark a portfolio taken; only a confirmed allotment does.
+    """
+    allotted = await _allotted_counts()
+    return allotted, set(allotted)
 
 
 def _effective_portfolio_status(
@@ -512,18 +487,14 @@ def _effective_portfolio_status(
     slots: int,
     taken_count: int,
     has_allotment: bool,
-    status_override: bool = False,
 ) -> str:
     """Status shown to users: mirrors the public portfolio matrix availability.
 
-    A manual admin choice of "available" keeps the portfolio open for new
-    preferences even when unpaid registrations already list it (unless a seat
-    has actually been allotted).
+    A portfolio becomes Allotted only when its slots are filled by confirmed
+    allotments; unpaid delegate preferences do not affect availability.
     """
     if stored_status in ("reserved", "inactive"):
         return stored_status
-    if status_override and stored_status == "available" and not has_allotment:
-        return "available"
     if slots > 1:
         if stored_status == "available" and max(0, slots - taken_count) <= 0:
             return "allotted"
@@ -535,7 +506,7 @@ def _effective_portfolio_status(
 
 @api_router.get("/portfolio-matrix")
 async def portfolio_matrix():
-    """Live portfolio availability: a portfolio is taken once any registration prefers it."""
+    """Live portfolio availability: a portfolio is taken only when actually allotted."""
     taken, allotted_keys = await _matrix_taken_counts()
 
     docs = await db.portfolios.find({"active": True}, {"_id": 0}).sort("order", ASCENDING).to_list(5000)
@@ -562,10 +533,7 @@ async def portfolio_matrix():
         slots = int(doc.get("slots") or 1)
         status = doc.get("status", "available")
         has_allotment = key in allotted_keys
-        # An admin-forced Available portfolio ignores unpaid preference demand,
-        # but never overrides a seat that has actually been allotted.
-        force_open = bool(doc.get("status_override")) and status == "available" and not has_allotment
-        count = 0 if force_open else taken.get(key, 0)
+        count = taken.get(key, 0)
         # Determine effective availability: reserved/allotted/inactive are not selectable
         is_taken = count > 0 or status in ("allotted", "reserved", "inactive")
         # slots > 1 keeps the original capacity response; single slots keep the boolean response.
@@ -660,28 +628,21 @@ async def create_registration(input: RegistrationCreate, background_tasks: Backg
         except DuplicateKeyError:
             raise HTTPException(status_code=409, detail=dup_detail)
 
-    # Auto-waitlist: if the preferred single-slot portfolio is already requested by someone else.
+    # Auto-waitlist only when the preferred single-slot portfolio is already
+    # filled by a confirmed allotment; preferences alone do not fill a seat.
     try:
-        taken_count = await db.registrations.count_documents({
-            "committee_preference": input.committee_preference,
-            "portfolio_preference": input.portfolio_preference,
-            "payment_status": {"$ne": "rejected"},
-            "id": {"$ne": reg.id},
-        })
         pf = await db.portfolios.find_one(
             {"committee": input.committee_preference, "name": input.portfolio_preference}, {"_id": 0}
         )
-        forced_open = bool(pf and pf.get("status_override") and (pf.get("status") or "available") == "available")
-        if forced_open:
+        if pf and int(pf.get("slots", 1)) <= 1:
             held_count = await db.registrations.count_documents({
                 "allotment_status": "allotted",
                 "allotted_committee": input.committee_preference,
                 "allotted_portfolio": input.portfolio_preference,
             })
-            forced_open = held_count == 0
-        if pf and not forced_open and int(pf.get("slots", 1)) <= 1 and taken_count >= 1:
-            await db.registrations.update_one({"id": reg.id}, {"$set": {"waitlist": True}})
-            reg.waitlist = True
+            if held_count >= 1:
+                await db.registrations.update_one({"id": reg.id}, {"$set": {"waitlist": True}})
+                reg.waitlist = True
     except Exception as exc:
         logging.getLogger(__name__).warning("Waitlist check failed for %s: %s", reg.id, exc)
     # Registration-received email (background).
@@ -2102,14 +2063,12 @@ async def admin_list_portfolios(request: Request):
     for doc in docs:
         stored = doc.get("status") or "available"
         doc["stored_status"] = stored
-        doc["status_override"] = bool(doc.get("status_override"))
         key = (doc.get("committee"), (doc.get("name") or "").strip())
         doc["status"] = _effective_portfolio_status(
             stored,
             int(doc.get("slots") or 1),
             taken.get(key, 0),
             key in allotted_keys,
-            doc["status_override"],
         )
     return docs
 
@@ -2137,10 +2096,6 @@ async def admin_update_portfolio(portfolio_id: str, request: Request, input: Por
     changes = input.model_dump(exclude_unset=True, exclude_none=True)
     if not changes:
         raise HTTPException(status_code=400, detail="No fields to update")
-    # An explicit admin status selection is a manual override (e.g. force a
-    # portfolio back to Available even when preferences already list it).
-    if "status" in input.model_fields_set:
-        changes["status_override"] = True
     existing = await db.portfolios.find_one({"id": portfolio_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Portfolio not found")

@@ -200,10 +200,20 @@ async def test_status_lookup_returns_whole_fee(client):
     assert "pay_amount" not in status
 
 
-async def test_waitlist_when_single_slot_already_requested(client):
+async def test_waitlist_only_after_single_slot_is_allotted(client):
     a = (await client.post("/api/registrations", json=reg_payload(1))).json()
     b = (await client.post("/api/registrations", json=reg_payload(2))).json()
-    assert a["waitlist"] is False and b["waitlist"] is True
+    assert a["waitlist"] is False and b["waitlist"] is False
+
+    await client.post(f"/api/admin/payments/{a['id']}/verify", json={}, headers=ADMIN)
+    allot = await client.post(
+        f"/api/admin/allotment/{a['id']}",
+        json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"},
+        headers=ADMIN,
+    )
+    assert allot.status_code == 200
+    c = (await client.post("/api/registrations", json=reg_payload(3))).json()
+    assert c["waitlist"] is True
 
 
 # ---------- KVA + discount ----------
@@ -472,7 +482,13 @@ async def test_admin_portfolio_status_mirrors_matrix(client):
     assert before["status"] == "available" and before["stored_status"] == "available"
 
     reg = await _register(client, 1)
+    pref_only = await rahul_gandhi()
+    assert pref_only["status"] == "available"
+
     await client.post(f"/api/admin/payments/{reg['id']}/verify", json={}, headers=ADMIN)
+    verified_only = await rahul_gandhi()
+    assert verified_only["status"] == "available"
+
     await client.post(
         f"/api/admin/allotment/{reg['id']}",
         json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"},
@@ -490,45 +506,31 @@ async def test_admin_portfolio_status_mirrors_matrix(client):
     assert reserved["status"] == "reserved" and reserved["stored_status"] == "reserved"
 
 
-async def test_admin_can_force_portfolio_available_over_preference_demand(client):
+async def test_preference_demand_never_marks_portfolio_allotted(client):
     async def rahul_gandhi():
         rows = (await client.get("/api/admin/portfolios", headers=ADMIN)).json()
         return next(p for p in rows if p["committee"] == "Lok Sabha" and p["name"] == "Rahul Gandhi")
 
-    async def matrix_rahul():
+    async def matrix_item(committee, name):
         matrix = (await client.get("/api/portfolio-matrix")).json()
-        ls = next(c for c in matrix["committees"] if c["name"] == "Lok Sabha")
-        return next(i for g in ls["groups"] for i in g["items"] if i["name"] == "Rahul Gandhi")
+        group = next(c for c in matrix["committees"] if c["name"] == committee)
+        return next(i for g in group["groups"] for i in g["items"] if i["name"] == name)
 
     first = await _register(client, 1)
-    before = await rahul_gandhi()
-    assert before["status"] == "allotted" and before["stored_status"] == "available"
-    assert before["status_override"] is False
-    assert (await matrix_rahul())["available"] is False
-
-    # Admin explicitly picks Available -> it stays Available and opens again.
-    updated = await client.put(
-        f"/api/admin/portfolios/{before['id']}", json={"status": "available"}, headers=ADMIN
-    )
-    assert updated.status_code == 200
-    after = await rahul_gandhi()
-    assert after["status"] == "available" and after["stored_status"] == "available"
-    assert after["status_override"] is True
-    assert (await matrix_rahul())["available"] is True
-
-    # New delegates are not waitlisted for a manually opened single-slot portfolio.
     second = await _register(client, 2)
     assert second["waitlist"] is False
+    before = await rahul_gandhi()
+    assert before["status"] == "available" and before["stored_status"] == "available"
+    item = await matrix_item("Lok Sabha", "Rahul Gandhi")
+    assert item["available"] is True and item["taken"] is False
 
-    # Editing another field does not change the manual status back or forth.
-    renamed = await client.put(
-        f"/api/admin/portfolios/{after['id']}", json={"slots": 1}, headers=ADMIN
-    )
-    assert renamed.status_code == 200
-    still = await rahul_gandhi()
-    assert still["status"] == "available" and still["status_override"] is True
+    # Multi-slot capacity is also unaffected by preference demand.
+    await _register(client, 3, committee_preference="International Press",
+                    portfolio_preference="Photography", portfolio_preference_alt="Journalism")
+    photo = await matrix_item("International Press", "Photography")
+    assert photo["available"] is True and photo["remaining"] == photo["slots"] and photo["taken"] == 0
 
-    # A real allotment still takes precedence over the manual Available choice.
+    # Only an actual allotment closes the portfolio.
     await client.post(f"/api/admin/payments/{first['id']}/verify", json={}, headers=ADMIN)
     allotted = await client.post(
         f"/api/admin/allotment/{first['id']}",
@@ -538,7 +540,8 @@ async def test_admin_can_force_portfolio_available_over_preference_demand(client
     assert allotted.status_code == 200
     final = await rahul_gandhi()
     assert final["status"] == "allotted"
-    assert (await matrix_rahul())["available"] is False
+    closed = await matrix_item("Lok Sabha", "Rahul Gandhi")
+    assert closed["available"] is False and closed["taken"] is True and closed["status"] == "allotted"
 
 
 async def test_bulk_csv_import(client):
@@ -890,13 +893,28 @@ async def test_email_provider_config_checks(monkeypatch):
 
 
 # ---------- matrix ----------
-async def test_matrix_marks_taken_portfolios(client):
-    await _register(client)
-    matrix = (await client.get("/api/portfolio-matrix")).json()
-    ls = next(c for c in matrix["committees"] if c["name"] == "Lok Sabha")
-    items = {i["name"]: i for g in ls["groups"] for i in g["items"]}
-    assert items["Rahul Gandhi"]["available"] is False
-    assert items["Priyanka Gandhi"]["available"] is True
+async def test_matrix_marks_taken_only_after_allotment(client):
+    async def ls_items():
+        matrix = (await client.get("/api/portfolio-matrix")).json()
+        ls = next(c for c in matrix["committees"] if c["name"] == "Lok Sabha")
+        return {i["name"]: i for g in ls["groups"] for i in g["items"]}
+
+    reg = await _register(client)
+    preferred_only = await ls_items()
+    assert preferred_only["Rahul Gandhi"]["available"] is True
+    assert preferred_only["Rahul Gandhi"]["taken"] is False
+    assert preferred_only["Priyanka Gandhi"]["available"] is True
+
+    await client.post(f"/api/admin/payments/{reg['id']}/verify", json={}, headers=ADMIN)
+    await client.post(
+        f"/api/admin/allotment/{reg['id']}",
+        json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"},
+        headers=ADMIN,
+    )
+    allotted = await ls_items()
+    assert allotted["Rahul Gandhi"]["available"] is False
+    assert allotted["Rahul Gandhi"]["taken"] is True
+    assert allotted["Priyanka Gandhi"]["available"] is True
 
 
 async def test_config_has_countdown_start(client):
