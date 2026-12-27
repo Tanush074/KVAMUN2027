@@ -39,7 +39,9 @@ Test your email setup any time: `cd backend && python check_email.py you@example
 Page titles, descriptions, canonical URLs, Open Graph/Twitter cards, `sitemap.xml` and per-route
 static HTML entries are generated at build time from `frontend/src/seo-routes.json`; `robots.txt`
 lives in `frontend/public/`. Event structured data (JSON-LD), the shared social image and base meta
-tags are in `frontend/public/index.html` and `frontend/public/images/og-image.jpg`. If event dates or
+tags are in `frontend/public/index.html` and `frontend/public/images/og-image.jpg`. Search-result
+favicons live at the root of `frontend/public/` (`favicon.ico`, `favicon-48x48.png`, `favicon-96x96.png`,
+`favicon-192x192.png`, `apple-touch-icon.png`). If event dates or
 the venue change, update those base tags along with the page wording, then rebuild. `npm run build`
 automatically runs the SEO post-build step (`scripts/generate-seo.js`). `/terms` is intentionally
 `noindex, follow` and excluded from `sitemap.xml` so search results stay focused on the main pages.
