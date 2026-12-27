@@ -39,6 +39,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
   const site = useSiteConfig();
   const BASE_FEE = kva ? site.kva_fee : site.base_fee;
   const formRef = useRef(null);
+  const sectionRef = useRef(null);
   const [matrix, setMatrix] = useState(null);
   const committees = matrix?.committees?.length ? matrix.committees.map((c) => c.name) : DEFAULT_COMMITTEES;
 
@@ -82,6 +83,20 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
   const termsRef = useRef(null);
   const experienceRef = useRef(null);
   const [done, setDone] = useState(null);
+
+  // After registration, bring the delegate back to the top of the registration
+  // section so the heading, success message, and payment card are all visible.
+  useEffect(() => {
+    if (!done) return undefined;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => {
+      sectionRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [done]);
 
   useEffect(() => {
     const code = form.discount_code.trim();
@@ -165,7 +180,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
   };
 
   return (
-    <section id="register" data-testid="register-section" className="py-20 md:py-32 bg-[#F4F9F9]">
+    <section ref={sectionRef} id="register" data-testid="register-section" className="py-20 md:py-32 bg-[#F4F9F9]">
       <div className="max-w-4xl mx-auto px-6 md:px-12" ref={formRef}>
         <Reveal>
           <p className="eyebrow text-sm tracking-[0.3em] uppercase text-[#5E9E22] font-semibold mb-4">
@@ -194,7 +209,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
         </Reveal>
 
         {done ? (
-          <PaymentStep reg={done} autoFocusPayment />
+          <PaymentStep reg={done} />
         ) : (
           <form data-testid="registration-form" onSubmit={submit} className="mt-10 space-y-6">
             {/* Your details */}

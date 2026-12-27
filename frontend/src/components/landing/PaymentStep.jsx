@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { BadgeCheck, Clock, Copy, Loader2, Smartphone, Upload } from "lucide-react";
@@ -13,28 +13,13 @@ const PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
 const copy = (text, msg) =>
   navigator.clipboard?.writeText(text).then(() => toast.success(msg)).catch(() => toast.error("Copy failed"));
 
-export const PaymentStep = ({ reg, autoFocusPayment = false }) => {
+export const PaymentStep = ({ reg }) => {
   const info = useSiteConfig();
   const [utr, setUtr] = useState("");
   const [shot, setShot] = useState("");
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState(reg.payment_status || "unpaid");
-  const qrRef = useRef(null);
-
-  // Right after registration, bring the QR/payment panel into view so it is the
-  // first thing the delegate sees without having to scroll back up.
-  useEffect(() => {
-    if (!autoFocusPayment || status !== "unpaid") return undefined;
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => {
-      qrRef.current?.scrollIntoView({
-        behavior: reduceMotion ? "auto" : "smooth",
-        block: "start",
-      });
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [autoFocusPayment, status]);
 
   const amount = Math.round(Number(reg.amount_due ?? reg.fee_due ?? 0));
   const upiLink = info.upi_id
@@ -132,7 +117,6 @@ export const PaymentStep = ({ reg, autoFocusPayment = false }) => {
 
       <div className="mt-8 grid md:grid-cols-2 gap-8 items-start">
         <div
-          ref={qrRef}
           data-testid="payment-qr-panel"
           className="scroll-mt-24 rounded-lg bg-[#F4F9F9] border border-[#E5E5E5] p-5 text-center"
         >
