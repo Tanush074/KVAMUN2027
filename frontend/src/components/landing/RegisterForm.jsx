@@ -80,7 +80,22 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
   const [termsError, setTermsError] = useState(false);
   const [termsShake, setTermsShake] = useState(0);
   const termsRef = useRef(null);
+  const paymentRef = useRef(null);
   const [done, setDone] = useState(null);
+
+  // After a successful registration, bring the payment QR card to the top of the
+  // viewport instead of leaving the delegate at the bottom of the old form.
+  useEffect(() => {
+    if (!done) return undefined;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => {
+      paymentRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [done]);
 
   useEffect(() => {
     const code = form.discount_code.trim();
@@ -186,7 +201,9 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
         </Reveal>
 
         {done ? (
-          <PaymentStep reg={done} />
+          <div ref={paymentRef} className="scroll-mt-24" data-testid="payment-focus">
+            <PaymentStep reg={done} />
+          </div>
         ) : (
           <form data-testid="registration-form" onSubmit={submit} className="mt-10 space-y-6">
             {/* Your details */}
