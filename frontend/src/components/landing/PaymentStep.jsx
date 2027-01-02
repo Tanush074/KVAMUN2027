@@ -2,7 +2,7 @@ import { useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import {
-  BadgeCheck, CheckCircle2, Clock, Copy, Loader2, Smartphone, Upload, X,
+  BadgeCheck, CheckCircle2, Clock, Copy, Loader2, Upload, X,
 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { QRCodeSVG } from "qrcode.react";
@@ -138,11 +138,6 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
             <div className="mx-auto mt-4 w-fit rounded-md bg-white border border-[#E5E5E5] p-2" aria-label="UPI QR code">
               <QRCodeSVG value={upiLink} size={200} marginSize={1} />
             </div>
-          )}
-          {upiLink && (
-            <a href={upiLink} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1D9BD8] px-6 py-3 text-white font-semibold hover:bg-[#1283BC] transition-colors md:hidden">
-              <Smartphone className="h-4 w-4" /> Pay with UPI app
-            </a>
           )}
           {info.upi_id && (
             <button type="button" onClick={() => copy(info.upi_id, "UPI ID copied")}
