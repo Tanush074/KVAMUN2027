@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { API } from "@/lib/site";
 import { useTimedMessage } from "@/lib/useTimedMessage";
+import { preparePaymentScreenshot } from "@/lib/paymentScreenshot";
 import DiscountCodes from "@/pages/DiscountCodes";
 import FeePhaseSettings from "@/pages/FeePhaseSettings";
 
@@ -120,9 +121,7 @@ export default function Admin() {
   const [, setPaymentsLoading] = useState(false);
   const [paymentsStats, setPaymentsStats] = useState({ total: 0, pending: 0, verified: 0, rejected: 0 });
   const [exporting, setExporting] = useState("");
-  const [editingUtrId, setEditingUtrId] = useState(null);
-  const [utrDraft, setUtrDraft] = useState("");
-  const [utrSaving, setUtrSaving] = useState(false);
+  const [manualShotSavingId, setManualShotSavingId] = useState(null);
 
   // Registrations search/filter and selection
   const [regSearch, setRegSearch] = useState("");
@@ -493,31 +492,41 @@ export default function Admin() {
     }
   };
 
-  const saveManualUtr = async (regId) => {
-    const utr = utrDraft.replace(/\D/g, "");
-    if (!/^\d{12}$/.test(utr)) {
-      fail({ response: { data: { detail: "UTR must be exactly 12 digits." } } }, "Could not record UTR");
-      return;
-    }
-    setUtrSaving(true);
+  const saveManualScreenshot = async (regId, file) => {
+    if (!file) return;
+    setManualShotSavingId(regId);
     setPfError("");
     setPfNotice("");
     try {
+      const screenshotData = await preparePaymentScreenshot(file);
       await axios.post(
-        `${API}/admin/payments/${regId}/record-utr`,
-        { utr },
+        `${API}/admin/payments/${regId}/record-screenshot`,
+        { screenshot_data: screenshotData },
         { headers: { "x-admin-key": key } }
       );
-      setEditingUtrId(null);
-      setUtrDraft("");
-      flash("UTR recorded — payment marked verified.");
+      flash("Payment screenshot added — payment marked verified.");
       load(key);
       loadPayments(key, paymentsFilter);
       loadPortfolios(key);
     } catch (err) {
-      fail(err, "Could not record UTR");
+      const message = err?.response
+        ? errorDetail(err, "Could not add payment screenshot")
+        : (err?.message || "Could not add payment screenshot");
+      fail({ response: { data: { detail: message } } }, "Could not add payment screenshot");
     } finally {
-      setUtrSaving(false);
+      setManualShotSavingId(null);
+    }
+  };
+
+  const downloadPaymentScreenshot = async (r) => {
+    try {
+      const res = await fetch(r.payment_screenshot_url);
+      if (!res.ok) throw new Error("download failed");
+      const blob = await res.blob();
+      const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+      saveBlob(blob, `KVAMUN-${r.id}-payment-screenshot.${ext}`);
+    } catch {
+      window.open(r.payment_screenshot_url, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -1840,8 +1849,8 @@ export default function Admin() {
                   columns for check-in) and Campus Ambassadors sheets.
                 </p>
                 <p className="mt-2 text-xs text-[#4A4E69]">
-                  Unpaid delegates can still pay from the Status page. Use <strong>Add UTR</strong> when a delegate
-                  pays later — it records the 12-digit UTR and marks their payment verified.
+                  Unpaid delegates can still pay from the Status page. Use <strong>Add Screenshot</strong> when a delegate
+                  pays later — it adds their payment screenshot and marks their payment verified.
                 </p>
               </div>
 
@@ -1855,8 +1864,8 @@ export default function Admin() {
                       <th className={th}>Committee</th>
                       <th className={th}>Amount Due</th>
                       <th className={th}>Status</th>
-                      <th className={th}>UTR</th>
                       <th className={th}>Submitted</th>
+                      <th className={th}>Screenshot</th>
                       <th className={`${th} text-right`}>Action</th>
                     </tr>
                   </thead>
@@ -1866,6 +1875,7 @@ export default function Admin() {
                     )}
                     {payments.map((r) => {
                       const statusColor = PAYMENT_STATUS_COLORS[r.payment_status] || PAYMENT_STATUS_COLORS.unpaid;
+                      const savingShot = manualShotSavingId === r.id;
                       return (
                         <tr key={r.id} className="border-b border-[#E5E5E5]/60 last:border-0">
                           <td className={td}>{r.full_name}</td>
@@ -1877,122 +1887,93 @@ export default function Admin() {
                               {r.payment_status.replace("_", " ").toUpperCase()}
                             </span>
                           </td>
+                          <td className={td}>{r.payment_submitted_at ? new Date(r.payment_submitted_at).toLocaleString("en-IN") : "—"}</td>
                           <td className={td}>
-                            {editingUtrId === r.id ? (
-                              <Input
-                                autoFocus
-                                value={utrDraft}
-                                onChange={(e) => setUtrDraft(e.target.value.replace(/\D/g, "").slice(0, 12))}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    saveManualUtr(r.id);
-                                  } else if (e.key === "Escape") {
-                                    setEditingUtrId(null);
-                                    setUtrDraft("");
-                                  }
-                                }}
-                                inputMode="numeric"
-                                maxLength={12}
-                                placeholder="12-digit UTR"
-                                aria-label={`UTR for ${r.full_name}`}
-                                data-testid={`admin-utr-input-${r.id}`}
-                                className="h-8 w-36 bg-white border-[#E5E5E5] font-mono text-xs text-[#0B3D66]"
-                              />
+                            {r.payment_screenshot_url ? (
+                              <div className="flex items-center gap-1.5">
+                                <a
+                                  href={r.payment_screenshot_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#F4F9F9] text-[#1D9BD8] text-xs font-medium border border-[#E5E5E5] hover:bg-[#E5E5E5] transition-colors"
+                                  data-testid={`admin-view-screenshot-${r.id}`}
+                                >
+                                  <Image className="h-3 w-3 mr-1" /> View
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => downloadPaymentScreenshot(r)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5E9E22]/10 text-[#3F7014] text-xs font-medium border border-[#5E9E22]/30 hover:bg-[#5E9E22]/20 transition-colors"
+                                  data-testid={`admin-download-screenshot-${r.id}`}
+                                >
+                                  <Download className="h-3 w-3 mr-1" /> Download
+                                </button>
+                              </div>
                             ) : (
-                              r.utr || "—"
+                              <span className="text-[#4A4E69]">—</span>
                             )}
                           </td>
-                          <td className={td}>{r.payment_submitted_at ? new Date(r.payment_submitted_at).toLocaleString("en-IN") : "—"}</td>
                           <td className={`${td} text-right`}>
-                            {editingUtrId === r.id ? (
+                            {r.payment_status === "pending_verification" && (
                               <>
                                 <button
-                                  onClick={() => saveManualUtr(r.id)}
-                                  disabled={utrSaving || utrDraft.length !== 12}
-                                  data-testid={`admin-save-utr-${r.id}`}
-                                  className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5E9E22]/10 text-[#3F7014] text-xs font-medium border border-[#5E9E22]/30 hover:bg-[#5E9E22]/20 transition-colors disabled:opacity-50"
+                                  onClick={() => verifyPayment(r.id)}
+                                  data-testid={`admin-verify-payment-${r.id}`}
+                                  className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5E9E22]/10 text-[#3F7014] text-xs font-medium border border-[#5E9E22]/30 hover:bg-[#5E9E22]/20 transition-colors"
                                 >
-                                  {utrSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save UTR"}
+                                  Verify
                                 </button>
                                 <button
                                   onClick={() => {
-                                    setEditingUtrId(null);
-                                    setUtrDraft("");
+                                    const reason = window.prompt(
+                                      "Reject reason (optional):",
+                                      "The payment screenshot wasn't clear or the payment wasn't found. Please check and resubmit."
+                                    );
+                                    if (reason !== null) rejectPayment(r.id, reason);
                                   }}
-                                  data-testid={`admin-cancel-utr-${r.id}`}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#F4F9F9] text-[#4A4E69] text-xs font-medium border border-[#E5E5E5] hover:bg-[#E5E5E5] transition-colors"
+                                  data-testid={`admin-reject-payment-${r.id}`}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
                                 >
-                                  Cancel
+                                  Reject
                                 </button>
                               </>
-                            ) : (
-                              <>
-                                {r.payment_status === "pending_verification" && (
-                                  <>
-                                    <button
-                                      onClick={() => verifyPayment(r.id)}
-                                      data-testid={`admin-verify-payment-${r.id}`}
-                                      className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#5E9E22]/10 text-[#3F7014] text-xs font-medium border border-[#5E9E22]/30 hover:bg-[#5E9E22]/20 transition-colors"
-                                    >
-                                      Verify
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        const reason = window.prompt(
-                                          "Reject reason (optional):",
-                                          "The UTR you submitted wasn't found. Please check and resubmit."
-                                        );
-                                        if (reason !== null) rejectPayment(r.id, reason);
-                                      }}
-                                      data-testid={`admin-reject-payment-${r.id}`}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
-                                    >
-                                      Reject
-                                    </button>
-                                  </>
-                                )}
-                                {(r.payment_status === "unpaid" || r.payment_status === "rejected") && (
-                                  <button
-                                    onClick={() => {
-                                      setEditingUtrId(r.id);
-                                      setUtrDraft("");
-                                      setPfError("");
-                                      setPfNotice("");
-                                    }}
-                                    data-testid={`admin-add-utr-${r.id}`}
-                                    className="mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#1D9BD8]/10 text-[#0B6FA4] text-xs font-medium border border-[#1D9BD8]/30 hover:bg-[#1D9BD8]/20 transition-colors"
-                                  >
-                                    Add UTR
-                                  </button>
-                                )}
-                                {r.payment_status === "rejected" && (
-                                  <button
-                                    onClick={() => {
-                                      const reason = window.prompt(
-                                        "Reject reason (optional):",
-                                        "The UTR you submitted wasn't found. Please check and resubmit."
-                                      );
-                                      if (reason !== null) rejectPayment(r.id, reason);
-                                    }}
-                                    data-testid={`admin-rereject-payment-${r.id}`}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
-                                  >
-                                    Reject Again
-                                  </button>
-                                )}
-                              </>
                             )}
-                            {r.payment_screenshot_url && (
-                              <a
-                                href={r.payment_screenshot_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="ml-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#F4F9F9] text-[#1D9BD8] text-xs font-medium border border-[#E5E5E5] hover:bg-[#E5E5E5] transition-colors"
-                                data-testid={`admin-view-screenshot-${r.id}`}
+                            {(r.payment_status === "unpaid" || r.payment_status === "rejected") && (
+                              <label
+                                data-testid={`admin-add-screenshot-${r.id}`}
+                                className={`mr-2 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#1D9BD8]/10 text-[#0B6FA4] text-xs font-medium border border-[#1D9BD8]/30 hover:bg-[#1D9BD8]/20 transition-colors ${
+                                  savingShot ? "cursor-wait opacity-60" : "cursor-pointer"
+                                }`}
                               >
-                                <Image className="h-3 w-3 mr-1" /> Screenshot
-                              </a>
+                                {savingShot ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                                {savingShot ? "Adding..." : "Add Screenshot"}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  disabled={savingShot}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = "";
+                                    if (file) saveManualScreenshot(r.id, file);
+                                  }}
+                                />
+                              </label>
+                            )}
+                            {r.payment_status === "rejected" && (
+                              <button
+                                onClick={() => {
+                                  const reason = window.prompt(
+                                    "Reject reason (optional):",
+                                    "The payment screenshot wasn't clear or the payment wasn't found. Please check and resubmit."
+                                  );
+                                  if (reason !== null) rejectPayment(r.id, reason);
+                                }}
+                                data-testid={`admin-rereject-payment-${r.id}`}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium border border-red-100 hover:bg-red-100 hover:text-red-700 transition-colors"
+                              >
+                                Reject Again
+                              </button>
                             )}
                           </td>
                         </tr>

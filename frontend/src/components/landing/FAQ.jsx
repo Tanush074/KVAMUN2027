@@ -22,7 +22,7 @@ const buildFaqs = (site) => [
   },
   {
     q: "How do I pay?",
-    a: "Submit the registration form and you will see a UPI QR code with the exact amount to pay. After paying, enter the 12-digit UTR (transaction ID) from your UPI app. Our team verifies it within 24 hours and emails you.",
+    a: "Submit the registration form and you will see a UPI QR code with the exact amount to pay. After paying, upload a clear screenshot of the successful payment. Our team verifies it within 24 hours and emails you.",
   },
   {
     q: "What is the CCC committee?",

@@ -1,23 +1,33 @@
 import { useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { BadgeCheck, Clock, Copy, Loader2, Smartphone, Upload } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import {
+  BadgeCheck, CheckCircle2, Clock, Copy, Loader2, Smartphone, Upload, X,
+} from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { QRCodeSVG } from "qrcode.react";
 import { API, useSiteConfig } from "@/lib/site";
-
-const CLOUD = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME;
-const PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
+import { preparePaymentScreenshot } from "@/lib/paymentScreenshot";
 
 const copy = (text, msg) =>
   navigator.clipboard?.writeText(text).then(() => toast.success(msg)).catch(() => toast.error("Copy failed"));
 
+const errorMessage = (err, fallback) => {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0];
+    if (typeof first === "string") return first;
+    if (first?.msg) return first.msg;
+  }
+  return fallback;
+};
+
 export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
   const info = useSiteConfig();
-  const [utr, setUtr] = useState("");
   const [shot, setShot] = useState("");
-  const [uploading, setUploading] = useState(false);
+  const [shotError, setShotError] = useState("");
+  const [processing, setProcessing] = useState(false);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState(reg.payment_status || "unpaid");
 
@@ -27,34 +37,33 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
       `&am=${amount}&cu=INR&tn=${encodeURIComponent(`KVAMUN2027 ${reg.id}`)}`
     : "";
 
-  const upload = async (file) => {
+  const chooseScreenshot = async (file) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) return toast.error("Please choose an image");
-    if (file.size > 2 * 1024 * 1024) return toast.error("Image must be under 2 MB");
-    setUploading(true);
+    setProcessing(true);
+    setShotError("");
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("upload_preset", PRESET);
-      const { data } = await axios.post(`https://api.cloudinary.com/v1_1/${CLOUD}/image/upload`, fd);
-      setShot(data.secure_url);
+      const dataUrl = await preparePaymentScreenshot(file);
+      setShot(dataUrl);
       toast.success("Screenshot attached");
-    } catch {
-      toast.error("Upload failed - you can still submit the UTR");
+    } catch (err) {
+      setShot("");
+      const message = err?.message || "Could not prepare this screenshot. Please try again.";
+      setShotError(message);
+      toast.error(message);
     } finally {
-      setUploading(false);
+      setProcessing(false);
     }
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!/^\d{12}$/.test(utr)) return toast.error("UTR must be exactly 12 digits");
+    if (!shot) return toast.error("Please upload your payment screenshot to continue.");
     setSending(true);
     try {
-      await axios.post(`${API}/registrations/${reg.id}/payment`, { utr, screenshot_url: shot || null });
+      await axios.post(`${API}/registrations/${reg.id}/payment`, { screenshot_data: shot });
       setStatus("pending_verification");
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Could not submit. Please try again.");
+      toast.error(errorMessage(err, "Could not submit. Please try again."));
     } finally {
       setSending(false);
     }
@@ -143,21 +152,91 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
         </div>
 
         <form onSubmit={submit} className="space-y-4">
-          <p className="text-xs uppercase tracking-widest text-[#4A4E69]">Step 2 &middot; Confirm payment</p>
+          <p className="text-xs uppercase tracking-widest text-[#4A4E69]">Step 2 &middot; Upload payment proof</p>
           <div className="space-y-2">
-            <Label htmlFor="utr" className="text-[#0B3D66]">UTR / Transaction ID (12 digits)</Label>
-            <Input id="utr" inputMode="numeric" maxLength={12} placeholder="123456789012" value={utr}
-                   onChange={(e) => setUtr(e.target.value.replace(/\D/g, ""))}
-                   className="bg-white border-[#E5E5E5] text-[#0B3D66] h-12 focus-visible:ring-[#5E9E22]" />
+            <Label htmlFor="payment-screenshot" className="text-[#0B3D66]">
+              Payment screenshot <span className="text-red-600">*</span>
+            </Label>
+            <p className="text-xs text-[#4A4E69]">
+              Upload a clear screenshot of the successful UPI payment showing the amount and transaction details.
+            </p>
+            {shot ? (
+              <div className="rounded-lg border border-[#5E9E22]/40 bg-[#F4F9F9] p-3">
+                <img
+                  src={shot}
+                  alt="Payment screenshot preview"
+                  data-testid="payment-screenshot-preview"
+                  className="mx-auto max-h-56 rounded-md border border-[#E5E5E5] bg-white object-contain"
+                />
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#3F7014]">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Screenshot ready
+                  </span>
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#1D9BD8]/40 bg-white px-3 py-1.5 text-xs font-medium text-[#0B6FA4] hover:bg-[#1D9BD8]/10">
+                    <Upload className="h-3.5 w-3.5" /> Change
+                    <input
+                      id="payment-screenshot"
+                      data-testid="payment-screenshot-input"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={processing}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        chooseScreenshot(file);
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => { setShot(""); setShotError(""); }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs font-medium text-[#4A4E69] hover:bg-[#F4F9F9]"
+                  >
+                    <X className="h-3.5 w-3.5" /> Remove
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <label
+                htmlFor="payment-screenshot"
+                className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors ${
+                  processing
+                    ? "cursor-wait border-[#1D9BD8]/30 bg-[#F4F9F9] opacity-70"
+                    : "border-[#1D9BD8]/50 hover:bg-[#F4F9F9]"
+                }`}
+              >
+                {processing ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-[#1D9BD8]" />
+                ) : (
+                  <Upload className="h-5 w-5 text-[#1D9BD8]" />
+                )}
+                <span className="text-sm font-medium text-[#0B3D66]">
+                  {processing ? "Preparing screenshot..." : "Upload payment screenshot (required)"}
+                </span>
+                <span className="text-xs text-[#4A4E69]">JPG, PNG or WebP &middot; max 10 MB</span>
+                <input
+                  id="payment-screenshot"
+                  data-testid="payment-screenshot-input"
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={processing}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    chooseScreenshot(file);
+                  }}
+                />
+              </label>
+            )}
+            {shotError && (
+              <p role="alert" data-testid="payment-screenshot-error" className="text-xs text-red-600">
+                {shotError}
+              </p>
+            )}
           </div>
-          {CLOUD && PRESET && (
-            <label className="flex items-center gap-2 cursor-pointer rounded-md border border-dashed border-[#1D9BD8]/50 px-4 py-3 text-sm text-[#0B3D66] hover:bg-[#F4F9F9]">
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {shot ? "Screenshot attached \u2713" : "Attach payment screenshot (optional)"}
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
-            </label>
-          )}
-          <button type="submit" disabled={sending || utr.length !== 12}
+          <button type="submit" disabled={sending || processing || !shot}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#5E9E22] px-8 py-3 text-white font-semibold hover:bg-[#4E861C] transition-colors disabled:opacity-50">
             {sending ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting...</> : submitLabel}
           </button>

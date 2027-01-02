@@ -1,7 +1,9 @@
 # KVAMUN 2027
 
-React website + FastAPI backend + MongoDB. Delegates register, pay by UPI (QR), an admin verifies the
-payment and allots a portfolio, and the delegate gets emails. Pages: `/` landing + registration,
+React website + FastAPI backend + MongoDB. Delegates register, pay by UPI (QR), upload a mandatory
+payment screenshot, an admin verifies the payment and allots a portfolio, and the delegate gets emails.
+Screenshots are compressed in the browser and stored in MongoDB (no third-party upload account needed);
+admins can view and download them from the Payments tab. Pages: `/` landing + registration,
 `/kva` KVA students, `/matrix` live portfolio matrix, `/status` delegate status, `/admin` admin panel.
 
 ## Run it locally
@@ -68,5 +70,5 @@ Summary, Registrations, Allotments & Attendance, and Campus Ambassadors; CSV exp
 The server prints warnings at startup for anything above that is missing.
 
 ## Automated tests
-`cd backend && pip install -r requirements-dev.txt && pytest` — 58 tests covering registration, phase/fee changes, KVA/discount
-rules, payments, allotment capacity, admin security, CSV/Excel exports, email, and site serving (no real database or email needed).
+`cd backend && pip install -r requirements-dev.txt && pytest` - tests covering registration, phase/fee changes, KVA/discount
+rules, mandatory payment screenshots, allotment capacity, admin security, CSV/Excel exports, email, and site serving (no real database or email needed).

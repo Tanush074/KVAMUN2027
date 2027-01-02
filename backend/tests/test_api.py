@@ -4,6 +4,7 @@ import json
 import re
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 import pytest
 
@@ -248,16 +249,38 @@ async def test_discount_code_applies(client):
 
 
 # ---------- payment flow ----------
+PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z0XcAAAAASUVORK5CYII="
+SCREENSHOT_DATA_URL = f"data:image/png;base64,{PNG_1X1}"
+
+
+def payment_payload(**over):
+    body = {"screenshot_data": SCREENSHOT_DATA_URL}
+    body.update(over)
+    return body
+
+
 async def _register(client, n=1, **over):
     return (await client.post("/api/registrations", json=reg_payload(n, **over))).json()
+
+
+def _proof_path(screenshot_url):
+    return urlparse(screenshot_url).path
 
 
 async def test_payment_submit_verify_allot_flow(client, sent_emails):
     reg = await _register(client)
     rid = reg["id"]
-    assert (await client.post(f"/api/registrations/{rid}/payment", json={"utr": "12345"})).status_code == 422
-    r = await client.post(f"/api/registrations/{rid}/payment", json={"utr": "123456789012"})
+    assert (await client.post(f"/api/registrations/{rid}/payment", json={})).status_code == 422
+    r = await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
     assert r.status_code == 200
+    proof_url = r.json()["screenshot_url"]
+    assert proof_url.endswith("/api/payment-proofs/" + _proof_path(proof_url).rsplit("/", 1)[-1])
+
+    proof = await client.get(_proof_path(proof_url))
+    assert proof.status_code == 200 and proof.headers["content-type"].startswith("image/png")
+    assert proof.content.startswith(b"\x89PNG\r\n\x1a\n")
+    download = await client.get(_proof_path(proof_url), params={"download": 1})
+    assert download.headers["content-disposition"].startswith("attachment;")
 
     # cannot allot before verification
     allot = {"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}
@@ -277,16 +300,10 @@ async def test_payment_submit_verify_allot_flow(client, sent_emails):
     assert status.status_code == 200
     body = status.json()
     assert body["fully_registered"] and body["allotted_portfolio"] == "Rahul Gandhi"
+    assert body["payment_screenshot_url"] == proof_url and body["utr"] is None
 
 
-async def test_duplicate_utr_rejected(client):
-    a, b = await _register(client, 1), await _register(client, 2)
-    assert (await client.post(f"/api/registrations/{a['id']}/payment", json={"utr": "123456789012"})).status_code == 200
-    r = await client.post(f"/api/registrations/{b['id']}/payment", json={"utr": "123456789012"})
-    assert r.status_code == 409
-
-
-async def test_admin_can_record_manual_utr_and_marks_payment_verified(client, sent_emails):
+async def test_admin_can_record_manual_screenshot_and_marks_payment_verified(client, sent_emails):
     reg = await _register(client)
     rid = reg["id"]
 
@@ -295,58 +312,60 @@ async def test_admin_can_record_manual_utr_and_marks_payment_verified(client, se
     })).json()
     assert status["payment_status"] == "unpaid" and status["utr"] is None
 
-    assert (await client.post(f"/api/admin/payments/{rid}/record-utr", json={"utr": "888888888888"})).status_code == 403
-    assert (await client.post(f"/api/admin/payments/{rid}/record-utr", json={"utr": "123"}, headers=ADMIN)).status_code == 422
+    assert (await client.post(f"/api/admin/payments/{rid}/record-screenshot", json=payment_payload())).status_code == 403
+    assert (await client.post(
+        f"/api/admin/payments/{rid}/record-screenshot", json={"screenshot_data": "bad"}, headers=ADMIN
+    )).status_code == 422
 
     before = len(sent_emails)
     recorded = await client.post(
-        f"/api/admin/payments/{rid}/record-utr", json={"utr": " 888888888888 "}, headers=ADMIN
+        f"/api/admin/payments/{rid}/record-screenshot", json=payment_payload(), headers=ADMIN
     )
     assert recorded.status_code == 200
+    proof_url = recorded.json()["screenshot_url"]
     await asyncio.sleep(0.05)
     assert len(sent_emails) == before  # only the two automatic emails exist; manual verification sends none
 
     status = (await client.post("/api/status/lookup", json={
         "email": "delegate1@example.com", "registration_id": rid,
     })).json()
-    assert status["payment_status"] == "verified" and status["utr"] == "888888888888"
+    assert status["payment_status"] == "verified" and status["payment_screenshot_url"] == proof_url
     assert status["reject_reason"] is None and status["verified_at"] and status["payment_submitted_at"]
     assert status["fully_registered"] is False  # verified, but no portfolio allotted yet
 
     listed = (await client.get("/api/admin/payments", headers=ADMIN)).json()
     row = next(r for r in listed if r["id"] == rid)
-    assert row["payment_status"] == "verified" and row["utr"] == "888888888888"
+    assert row["payment_status"] == "verified" and row["payment_screenshot_url"] == proof_url
 
     # A verified registration can no longer be edited or resubmitted from the status page flow.
-    assert (await client.post(f"/api/admin/payments/{rid}/record-utr", json={"utr": "999999999999"}, headers=ADMIN)).status_code == 400
-    assert (await client.post(f"/api/registrations/{rid}/payment", json={"utr": "777777777777"})).status_code == 400
+    assert (await client.post(
+        f"/api/admin/payments/{rid}/record-screenshot", json=payment_payload(), headers=ADMIN
+    )).status_code == 400
+    assert (await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())).status_code == 400
 
-    # Duplicate UTRs are still blocked when recorded manually.
-    other = await _register(client, 2)
-    dup = await client.post(
-        f"/api/admin/payments/{other['id']}/record-utr", json={"utr": "888888888888"}, headers=ADMIN
-    )
-    assert dup.status_code == 409
-    other_status = (await client.post("/api/status/lookup", json={
-        "email": "delegate2@example.com", "registration_id": other["id"],
-    })).json()
-    assert other_status["payment_status"] == "unpaid" and other_status["utr"] is None
+    # The uploaded proof is downloadable.
+    proof = await client.get(_proof_path(proof_url), params={"download": 1})
+    assert proof.status_code == 200 and proof.headers["content-disposition"].startswith("attachment;")
 
 
-async def test_admin_manual_utr_can_recover_rejected_payment_and_allow_allotment(client):
+async def test_admin_manual_screenshot_can_recover_rejected_payment_and_allow_allotment(client):
     reg = await _register(client)
     rid = reg["id"]
-    await client.post(f"/api/registrations/{rid}/payment", json={"utr": "111111111111"})
-    await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "UTR not found"}, headers=ADMIN)
+    first = await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
+    old_url = first.json()["screenshot_url"]
+    await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "Screenshot unclear"}, headers=ADMIN)
 
     recorded = await client.post(
-        f"/api/admin/payments/{rid}/record-utr", json={"utr": "222222222222"}, headers=ADMIN
+        f"/api/admin/payments/{rid}/record-screenshot", json=payment_payload(), headers=ADMIN
     )
     assert recorded.status_code == 200
+    new_url = recorded.json()["screenshot_url"]
+    assert new_url != old_url
+    assert (await client.get(_proof_path(old_url))).status_code == 404  # replaced proof is cleaned up
     status = (await client.post("/api/status/lookup", json={
         "email": "delegate1@example.com", "registration_id": rid,
     })).json()
-    assert status["payment_status"] == "verified" and status["utr"] == "222222222222"
+    assert status["payment_status"] == "verified" and status["payment_screenshot_url"] == new_url
     assert status["reject_reason"] is None
 
     allot = await client.post(
@@ -357,38 +376,55 @@ async def test_admin_manual_utr_can_recover_rejected_payment_and_allow_allotment
     assert allot.status_code == 200 and allot.json()["fully_registered"] is True
 
 
-async def test_screenshot_url_must_be_https(client):
+async def test_payment_screenshot_is_required_and_validated(client):
     reg = await _register(client)
-    for bad in ("javascript:alert(1)", "http://x.com/a.png", "ftp://x/a.png"):
-        r = await client.post(f"/api/registrations/{reg['id']}/payment",
-                              json={"utr": "123456789012", "screenshot_url": bad})
+    bad_payloads = [
+        {},
+        {"screenshot_data": None},
+        {"screenshot_data": ""},
+        {"screenshot_data": "https://res.cloudinary.com/x/y.png"},
+        {"screenshot_data": "data:image/svg+xml;base64,PHN2Zy8+"},
+        {"screenshot_data": "data:image/png;base64,bm90LWEtcG5n"},
+    ]
+    for bad in bad_payloads:
+        r = await client.post(f"/api/registrations/{reg['id']}/payment", json=bad)
         assert r.status_code == 422, bad
-    ok = await client.post(f"/api/registrations/{reg['id']}/payment",
-                           json={"utr": "123456789012", "screenshot_url": "https://res.cloudinary.com/x/y.png"})
-    assert ok.status_code == 200
+    assert (await client.get("/api/payment-proofs/not-a-real-token")).status_code == 404
 
 
 async def test_reject_frees_allotment_and_allows_resubmit_without_email(client, sent_emails):
     reg = await _register(client)
     rid = reg["id"]
-    await client.post(f"/api/registrations/{rid}/payment", json={"utr": "123456789012"})
+    first = await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
+    old_url = first.json()["screenshot_url"]
     await client.post(f"/api/admin/payments/{rid}/verify", json={}, headers=ADMIN)
     await client.post(f"/api/admin/allotment/{rid}", json={"committee": "Lok Sabha", "portfolio": "Rahul Gandhi"}, headers=ADMIN)
     await asyncio.sleep(0.05)
     before = len(sent_emails)
     assert before == 2
-    r = await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "UTR not found"}, headers=ADMIN)
+    r = await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "Screenshot unclear"}, headers=ADMIN)
     assert r.status_code == 200
     await asyncio.sleep(0.05)
     assert len(sent_emails) == before
     assert not any("could not be verified" in m["subject"].lower() for m in sent_emails)
     s = (await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})).json()
     assert s["allotment_status"] == "none" and s["payment_status"] == "rejected"
-    assert s["reject_reason"] == "UTR not found"
-    again = await client.post(f"/api/registrations/{rid}/payment", json={"utr": "999999999999"})
+    assert s["reject_reason"] == "Screenshot unclear"
+    again = await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
     assert again.status_code == 200
+    assert (await client.get(_proof_path(old_url))).status_code == 404
     s = (await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})).json()
     assert s["payment_status"] == "pending_verification" and s["reject_reason"] is None
+    assert s["payment_screenshot_url"] == again.json()["screenshot_url"]
+
+
+async def test_delete_registration_removes_payment_proof(client):
+    reg = await _register(client)
+    rid = reg["id"]
+    submitted = await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
+    proof_path = _proof_path(submitted.json()["screenshot_url"])
+    assert (await client.delete(f"/api/registrations/{rid}", headers=ADMIN)).status_code == 200
+    assert (await client.get(proof_path)).status_code == 404
 
 
 # ---------- allotment capacity ----------

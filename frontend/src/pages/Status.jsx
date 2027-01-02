@@ -216,9 +216,9 @@ export default function Status() {
                 </div>
               )}
 
-              {result.payment_status === "unpaid" && !result.utr && (
+              {result.payment_status === "unpaid" && !result.payment_screenshot_url && (
                 <p className="mt-3 text-sm leading-relaxed text-[#4A4E69]">
-                  No payment submitted yet. Use the payment form below to pay and submit your UTR.
+                  No payment submitted yet. Use the payment form below to pay and upload your payment screenshot.
                 </p>
               )}
 
