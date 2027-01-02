@@ -2242,7 +2242,7 @@ export default function Admin() {
                               statusText = "Availability unknown";
                               statusClass = "bg-white text-[#4A4E69] border border-[#E5E5E5]";
                               disabled = true;
-                            } else if (avail.status !== "available" || (avail.slots === 1 && avail.remaining === 0 && !avail.held_by_this)) {
+                            } else if (!["available", "reserved"].includes(avail.status) || (avail.slots === 1 && avail.remaining === 0 && !avail.held_by_this)) {
                               buttonClass = "border-[#E5E5E5] bg-[#F4F9F9] text-[#0B3D66]";
                               statusText = "Taken";
                               statusClass = "bg-white text-[#4A4E69] border border-[#E5E5E5]";
@@ -2333,7 +2333,7 @@ export default function Admin() {
                               <SelectContent className="bg-white">
                                 {allotmentCommittee
                                   ? Object.entries(allotmentAvailability[allotmentCommittee] || {}).map(([name, p]) => (
-                                      <SelectItem key={name} value={name} disabled={p.status !== "available" || p.remaining === 0}>
+                                      <SelectItem key={name} value={name} disabled={!["available", "reserved"].includes(p.status) || p.remaining === 0}>
                                         {name} ({p.slots} slots, {p.remaining} left)
                                       </SelectItem>
                                     ))

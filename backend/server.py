@@ -532,21 +532,24 @@ async def portfolio_matrix():
 
         key = (committee_name, item_name)
         slots = int(doc.get("slots") or 1)
-        status = doc.get("status", "available")
+        status = doc.get("status") or "available"
         has_allotment = key in allotted_keys
         count = taken.get(key, 0)
-        # Determine effective availability: reserved/allotted/inactive are not selectable
-        is_taken = count > 0 or status in ("allotted", "reserved", "inactive")
+        # "reserved" marks an important portfolio and stays open for applications.
+        # Only manually "allotted" and "inactive" portfolios are blocked.
+        blocked = status in ("allotted", "inactive")
         # slots > 1 keeps the original capacity response; single slots keep the boolean response.
         if slots > 1:
-            remaining = max(0, slots - count) if status == "available" else 0
+            remaining = max(0, slots - count) if not blocked else 0
             group["items"].append({"name": item_name, "slots": slots,
                                    "taken": count, "remaining": remaining,
-                                   "status": status, "available": status == "available" and remaining > 0})
+                                   "status": status, "available": not blocked and remaining > 0})
         else:
-            item_status = "allotted" if has_allotment else status
+            is_taken = has_allotment or count > 0 or status == "allotted"
+            item_status = "allotted" if is_taken else status
             group["items"].append({"name": item_name, "taken": is_taken,
-                                   "status": item_status, "available": status == "available" and not is_taken})
+                                   "status": item_status,
+                                   "available": not blocked and not is_taken})
     return {"committees": committees}
 
 
@@ -1445,7 +1448,7 @@ async def admin_allotment_queue(
             "allotted_count": allotted,
             "remaining": remaining,
             "status": pf_status,
-            "available": pf_status == "available" and (remaining > 0 or held),
+            "available": pf_status in ("available", "reserved") and (remaining > 0 or held),
             "held_by_this": held,
         }
 
@@ -1599,8 +1602,8 @@ async def admin_allot(reg_id: str, input: AllotmentRequest, request: Request, ba
         raise HTTPException(status_code=400, detail="Portfolio not found in this committee.")
     if not pf.get("active", True):
         raise HTTPException(status_code=400, detail="This portfolio is inactive.")
-    pf_status = pf.get("status", "available")
-    if pf_status != "available":
+    pf_status = pf.get("status") or "available"
+    if pf_status not in ("available", "reserved"):
         raise HTTPException(status_code=400, detail=f"This portfolio is {pf_status} and cannot be allotted.")
 
     slots = int(pf.get("slots") or 1)

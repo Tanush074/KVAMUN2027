@@ -47,14 +47,15 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
     axios.get(`${API}/portfolio-matrix`).then(({ data }) => setMatrix(data)).catch(() => {});
   }, []);
 
-  // available portfolios for a committee (matrix-driven); null = free text
+  // Show every active portfolio in the committee (including reserved and allotted
+  // ones); delegates only state preferences and final allotment is by the Secretariat.
   const portfolioOptions = (committee) => {
     if (!matrix || !committee) return [];
     const c = matrix.committees.find((x) => x.name === committee);
     if (!c) return [];
     return c.groups.flatMap((g) =>
       g.items
-        .filter((i) => ("slots" in i ? i.remaining > 0 : !i.taken))
+        .filter((i) => i.status !== "inactive")
         .map((i) => i.name)
     );
   };
@@ -316,7 +317,7 @@ export const RegisterForm = ({ kva = false, kvaAccess = "" }) => {
                   >
                     View the Portfolio Matrix
                   </a>{" "}
-                  to explore all committees and available portfolios.
+                  to explore all committees and portfolios.
                 </p>
               </div>
 

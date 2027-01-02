@@ -10,15 +10,15 @@ const REFRESH_MS = 30000;
 
 // Normalises the two item shapes the API returns into one status object.
 function statusOf(item) {
-  // Reserved/inactive portfolios are blocked for delegates
-  if (item.status === "reserved" || item.status === "inactive") {
-    return { key: "reserved", text: "Reserved" };
-  }
+  if (item.status === "inactive") return { key: "reserved", text: "Reserved" };
   if (item.slots > 1) {
     if (item.remaining <= 0) return { key: "allotted", text: "Allotted" };
+    if (item.status === "reserved") return { key: "reserved", text: "Reserved" };
     return { key: "available", text: `${item.remaining} of ${item.slots} left` };
   }
-  return item.taken ? { key: "allotted", text: "Allotted" } : { key: "available", text: "Available" };
+  if (item.taken) return { key: "allotted", text: "Allotted" };
+  if (item.status === "reserved") return { key: "reserved", text: "Reserved" };
+  return { key: "available", text: "Available" };
 }
 
 const STYLE = {

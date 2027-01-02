@@ -1060,6 +1060,55 @@ async def test_matrix_marks_taken_only_after_allotment(client):
     assert allotted["Priyanka Gandhi"]["available"] is True
 
 
+async def test_reserved_portfolio_stays_open_for_applications(client):
+    created = await client.post(
+        "/api/admin/portfolios",
+        headers=ADMIN,
+        json={
+            "committee": "Reserved Test Committee",
+            "group": "Important",
+            "name": "Key Portfolio",
+            "slots": 1,
+            "status": "reserved",
+        },
+    )
+    assert created.status_code == 200
+
+    async def matrix_item():
+        matrix = (await client.get("/api/portfolio-matrix")).json()
+        committee = next(c for c in matrix["committees"] if c["name"] == "Reserved Test Committee")
+        return next(i for g in committee["groups"] for i in g["items"] if i["name"] == "Key Portfolio")
+
+    item = await matrix_item()
+    assert item["status"] == "reserved"
+    assert item["available"] is True
+    assert item["taken"] is False
+
+    reg = await client.post(
+        "/api/registrations",
+        json=reg_payload(
+            1,
+            committee_preference="Reserved Test Committee",
+            portfolio_preference="Key Portfolio",
+            portfolio_preference_alt="Key Portfolio",
+        ),
+    )
+    assert reg.status_code == 200
+
+    # A confirmed allotment still fills a reserved portfolio's slot.
+    await client.post(f"/api/admin/payments/{reg.json()['id']}/verify", json={}, headers=ADMIN)
+    allot = await client.post(
+        f"/api/admin/allotment/{reg.json()['id']}",
+        json={"committee": "Reserved Test Committee", "portfolio": "Key Portfolio"},
+        headers=ADMIN,
+    )
+    assert allot.status_code == 200
+    closed = await matrix_item()
+    assert closed["status"] == "allotted"
+    assert closed["available"] is False
+    assert closed["taken"] is True
+
+
 async def test_config_has_countdown_start(client):
     assert "T" in (await client.get("/api/config")).json()["event_start"]
 
