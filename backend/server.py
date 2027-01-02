@@ -10,6 +10,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from pymongo.errors import DuplicateKeyError
 import csv
+import hashlib
 import io
 import json
 import os
@@ -17,7 +18,7 @@ import logging
 import re
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlencode, urlparse
 from email_templates import render_email
 from excel_export import build_admin_workbook
 from seed_data import PORTFOLIO_MATRIX, DEFAULT_DISCOUNT_CODES
@@ -1050,8 +1051,100 @@ class EmailResendRequest(BaseModel):
     type: str
 
 
+def _cloudinary_cleanup_credentials() -> Optional[tuple[str, str, str]]:
+    """Cloudinary API credentials for best-effort cleanup of replaced/deleted screenshots."""
+    cloud = _env("CLOUDINARY_CLOUD_NAME")
+    api_key = _env("CLOUDINARY_API_KEY")
+    api_secret = _env("CLOUDINARY_API_SECRET")
+    if cloud and api_key and api_secret:
+        return cloud, api_key, api_secret
+    return None
+
+
+def _cloudinary_public_id(screenshot_url: Optional[str], cloud_name: str) -> Optional[str]:
+    """Extract the Cloudinary public_id from one of our uploaded secure URLs."""
+    if not screenshot_url or not cloud_name:
+        return None
+    try:
+        parsed = urlparse(screenshot_url)
+    except ValueError:
+        return None
+    if parsed.scheme != "https" or parsed.hostname != "res.cloudinary.com":
+        return None
+    segments = [unquote(part) for part in parsed.path.split("/") if part]
+    if (
+        len(segments) < 5
+        or segments[0] != cloud_name
+        or segments[1] != "image"
+        or segments[2] != "upload"
+    ):
+        return None
+    tail = segments[3:]
+    version_index = next(
+        (index for index, part in enumerate(tail) if re.fullmatch(r"v\d+", part)),
+        None,
+    )
+    if version_index is None:
+        return None
+    tail = tail[version_index + 1:]
+    if not tail:
+        return None
+    public_id = "/".join(tail)
+    public_id = re.sub(r"\.(?:jpe?g|png|webp)$", "", public_id, flags=re.IGNORECASE)
+    return public_id or None
+
+
+def _destroy_cloudinary_asset(screenshot_url: Optional[str]) -> bool:
+    """Delete an uploaded payment screenshot from Cloudinary (best effort)."""
+    credentials = _cloudinary_cleanup_credentials()
+    if not credentials or not screenshot_url:
+        return False
+    cloud, api_key, api_secret = credentials
+    public_id = _cloudinary_public_id(screenshot_url, cloud)
+    if not public_id:
+        return False
+    timestamp = int(time.time())
+    signature = hashlib.sha1(
+        f"public_id={public_id}&timestamp={timestamp}{api_secret}".encode("utf-8")
+    ).hexdigest()
+    body = urlencode({
+        "public_id": public_id,
+        "timestamp": timestamp,
+        "api_key": api_key,
+        "signature": signature,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        f"https://api.cloudinary.com/v1_1/{cloud}/image/destroy",
+        data=body,
+        method="POST",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+    except Exception as exc:
+        logger.warning("Cloudinary screenshot cleanup failed: %s", type(exc).__name__)
+        return False
+    result = payload.get("result")
+    if result not in ("ok", "not found"):
+        logger.warning("Cloudinary screenshot cleanup returned unexpected result: %r", result)
+        return False
+    return result == "ok"
+
+
+async def _delete_cloudinary_proof(screenshot_url: Optional[str]) -> bool:
+    """Best-effort cleanup that never blocks or fails the admin/delegate action."""
+    if not screenshot_url:
+        return False
+    try:
+        return await asyncio.to_thread(_destroy_cloudinary_asset, screenshot_url)
+    except Exception as exc:
+        logger.warning("Cloudinary screenshot cleanup failed: %s", type(exc).__name__)
+        return False
+
+
 @api_router.post("/registrations/{reg_id}/payment")
-async def submit_payment(reg_id: str, input: PaymentSubmit):
+async def submit_payment(reg_id: str, input: PaymentSubmit, background_tasks: BackgroundTasks):
     """Delegate submits mandatory payment screenshot URL. Sets pending_verification."""
     reg = await db.registrations.find_one({"id": reg_id}, {"_id": 0})
     if not reg:
@@ -1059,7 +1152,10 @@ async def submit_payment(reg_id: str, input: PaymentSubmit):
     if reg.get("payment_status") in ("verified", "paid"):
         raise HTTPException(status_code=400, detail="Payment already verified")
     now = datetime.now(timezone.utc)
+    old_screenshot_url = reg.get("payment_screenshot_url")
     await _store_payment_proof(reg_id, input.screenshot_url, now)
+    if old_screenshot_url and old_screenshot_url != input.screenshot_url:
+        background_tasks.add_task(_delete_cloudinary_proof, old_screenshot_url)
     # No email is sent on payment submission (only the two automatic emails are used).
     return {
         "status": "success",
@@ -1135,7 +1231,9 @@ async def admin_verify_payment(reg_id: str, input: PaymentAdminAction, request: 
 
 
 @api_router.post("/admin/payments/{reg_id}/record-screenshot")
-async def admin_record_manual_screenshot(reg_id: str, input: PaymentManualScreenshot, request: Request):
+async def admin_record_manual_screenshot(
+    reg_id: str, input: PaymentManualScreenshot, request: Request, background_tasks: BackgroundTasks
+):
     """Admin manually adds a payment screenshot for a delegate who paid later; marks payment verified."""
     require_admin(request)
     reg = await db.registrations.find_one({"id": reg_id}, {"_id": 0})
@@ -1144,6 +1242,7 @@ async def admin_record_manual_screenshot(reg_id: str, input: PaymentManualScreen
     if reg.get("payment_status") == "verified":
         raise HTTPException(status_code=400, detail="Payment already verified")
     now = datetime.now(timezone.utc)
+    old_screenshot_url = reg.get("payment_screenshot_url")
     update_fields = {
         "payment_status": "verified",
         "payment_screenshot_url": input.screenshot_url,
@@ -1154,6 +1253,8 @@ async def admin_record_manual_screenshot(reg_id: str, input: PaymentManualScreen
         "fully_registered": reg.get("allotment_status") == "allotted",
     }
     await db.registrations.update_one({"id": reg_id}, {"$set": update_fields})
+    if old_screenshot_url and old_screenshot_url != input.screenshot_url:
+        background_tasks.add_task(_delete_cloudinary_proof, old_screenshot_url)
     # No email is sent on manual payment verification (only the two automatic emails are used).
     return {
         "status": "success",
@@ -1926,12 +2027,21 @@ async def list_registrations(request: Request, limit: int = Query(50, ge=1, le=5
 
 
 @api_router.delete("/registrations/{registration_id}")
-async def delete_registration(registration_id: str, request: Request):
-    """Delete a registration and free up storage."""
+async def delete_registration(
+    registration_id: str, request: Request, background_tasks: BackgroundTasks
+):
+    """Delete a registration and free up storage, including its Cloudinary screenshot."""
     require_admin(request)
+    reg = await db.registrations.find_one(
+        {"id": registration_id}, {"_id": 0, "payment_screenshot_url": 1}
+    )
+    if not reg:
+        raise HTTPException(status_code=404, detail="Registration not found")
     result = await db.registrations.delete_one({"id": registration_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Registration not found")
+    if reg.get("payment_screenshot_url"):
+        background_tasks.add_task(_delete_cloudinary_proof, reg.get("payment_screenshot_url"))
     return {"deleted": True, "id": registration_id}
 
 
@@ -2424,6 +2534,16 @@ def _log_config_warnings() -> None:
             )
     if "*" in _cors_origins:
         logger.warning("CORS_ORIGINS is '*' (any website can call the API). Set it to your site URL before going live.")
+    cloudinary_parts = [
+        _env("CLOUDINARY_CLOUD_NAME"),
+        _env("CLOUDINARY_API_KEY"),
+        _env("CLOUDINARY_API_SECRET"),
+    ]
+    if any(cloudinary_parts) and not all(cloudinary_parts):
+        logger.warning(
+            "Cloudinary screenshot cleanup is disabled: set CLOUDINARY_CLOUD_NAME, "
+            "CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET together"
+        )
 
 
 # ---------------- Serve the built website (optional) ----------------

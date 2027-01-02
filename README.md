@@ -3,8 +3,10 @@
 React website + FastAPI backend + MongoDB. Delegates register, pay by UPI (QR), upload a mandatory
 payment screenshot, an admin verifies the payment and allots a portfolio, and the delegate gets emails.
 Screenshots are compressed in the browser and uploaded directly to Cloudinary (free plan); admins can
-view and download them from the Payments tab. Existing registrations and legacy UTR values are kept
-untouched. Pages: `/` landing + registration, `/kva` KVA students, `/matrix` live portfolio matrix,
+view and download them from the Payments tab. When a registration is deleted or its screenshot is
+replaced, the backend removes the old image from Cloudinary (best effort) if backend Cloudinary API
+credentials are configured. Existing registrations and legacy UTR values are kept untouched.
+Pages: `/` landing + registration, `/kva` KVA students, `/matrix` live portfolio matrix,
 `/status` delegate status, `/admin` admin panel.
 
 ## Run it locally
@@ -22,6 +24,10 @@ Payment screenshots use Cloudinary: set `REACT_APP_CLOUDINARY_CLOUD_NAME` and
 `REACT_APP_CLOUDINARY_UPLOAD_PRESET` in `frontend/.env` for local development and in the Render
 Static Site environment for production. The preset must be an **unsigned** upload preset restricted
 to images. These are frontend build-time variables, so rebuild/redeploy the static site after changing them.
+
+To also delete replaced/deleted screenshots from Cloudinary, add these to the **backend** environment:
+`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`. Cleanup is best-effort: admin
+and delegate actions still succeed if these are missing or Cloudinary is temporarily unavailable.
 
 ## Changing things later — no code edits, no rebuild
 Edit `backend/.env` and restart the backend (`.env.example` explains every line):
@@ -70,7 +76,7 @@ On Render static hosting, keep these **Rewrite** rules in the Dashboard (above t
 
 ## Going live checklist
 `ADMIN_KEY` 16+ random chars · `KVA_ACCESS_CODE` set · `CORS_ORIGINS` = your site URL · `SITE_URL` = your public
-URL · `DB_NAME` = the real one · email configured and tested (SMTP App Password or Brevo API key) · Atlas network access allows your server · Render Static Site has `REACT_APP_CLOUDINARY_CLOUD_NAME` and `REACT_APP_CLOUDINARY_UPLOAD_PRESET` set (unsigned image preset)
+URL · `DB_NAME` = the real one · email configured and tested (SMTP App Password or Brevo API key) · Atlas network access allows your server · Render Static Site has `REACT_APP_CLOUDINARY_CLOUD_NAME` and `REACT_APP_CLOUDINARY_UPLOAD_PRESET` set (unsigned image preset) · Render backend has `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` set if automatic screenshot cleanup is wanted
 · back up the database before the event (Admin → Download Excel gives a full multi-sheet workbook:
 Summary, Registrations, Allotments & Attendance, and Campus Ambassadors; CSV export is also available).
 The server prints warnings at startup for anything above that is missing.

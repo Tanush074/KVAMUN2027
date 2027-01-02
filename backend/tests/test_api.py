@@ -1,9 +1,11 @@
 import asyncio
+import hashlib
 import io
 import json
 import re
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs
 
 import pytest
 
@@ -250,6 +252,7 @@ async def test_discount_code_applies(client):
 # ---------- payment flow ----------
 SCREENSHOT_URL = "https://res.cloudinary.com/demo/image/upload/v1234/kvamun/payments/test.png"
 SCREENSHOT_URL_2 = "https://res.cloudinary.com/demo/image/upload/v1234/kvamun/payments/test-2.png"
+SCREENSHOT_URL_3 = "https://res.cloudinary.com/demo/image/upload/v1234/kvamun/payments/test-3.png"
 
 
 def payment_payload(**over):
@@ -416,6 +419,119 @@ async def test_reject_frees_allotment_and_allows_resubmit_without_email(client, 
     s = (await client.post("/api/status/lookup", json={"email": "delegate1@example.com", "registration_id": rid})).json()
     assert s["payment_status"] == "pending_verification" and s["reject_reason"] is None
     assert s["payment_screenshot_url"] == SCREENSHOT_URL_2
+
+
+async def test_cloudinary_public_id_extraction_and_signed_destroy(monkeypatch):
+    monkeypatch.setenv("CLOUDINARY_CLOUD_NAME", "demo")
+    monkeypatch.setenv("CLOUDINARY_API_KEY", "key123")
+    monkeypatch.setenv("CLOUDINARY_API_SECRET", "secret456")
+
+    assert server._cloudinary_public_id(SCREENSHOT_URL, "demo") == "kvamun/payments/test"
+    assert server._cloudinary_public_id(
+        "https://res.cloudinary.com/demo/image/upload/c_fill,w_100/v1234/folder/my%20shot.jpg",
+        "demo",
+    ) == "folder/my shot"
+    assert server._cloudinary_public_id(
+        "https://res.cloudinary.com/other/image/upload/v1234/test.png", "demo"
+    ) is None
+    assert server._cloudinary_public_id(
+        "https://res.cloudinary.com/demo/image/upload/test.png", "demo"
+    ) is None
+
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'{"result":"ok"}'
+
+    def fake_urlopen(request, timeout=0):
+        captured["url"] = request.full_url
+        captured["method"] = request.get_method()
+        captured["body"] = request.data.decode("utf-8")
+        return FakeResponse()
+
+    monkeypatch.setattr(server.urllib.request, "urlopen", fake_urlopen)
+    assert server._destroy_cloudinary_asset(SCREENSHOT_URL) is True
+    assert captured["url"] == "https://api.cloudinary.com/v1_1/demo/image/destroy"
+    assert captured["method"] == "POST"
+    params = parse_qs(captured["body"])
+    assert params["public_id"] == ["kvamun/payments/test"]
+    assert params["api_key"] == ["key123"]
+    timestamp = params["timestamp"][0]
+    expected = hashlib.sha1(
+        f"public_id=kvamun/payments/test&timestamp={timestamp}secret456".encode("utf-8")
+    ).hexdigest()
+    assert params["signature"] == [expected]
+    assert "secret456" not in captured["body"]
+
+
+async def test_cloudinary_cleanup_runs_on_resubmit_replace_and_delete(client, monkeypatch):
+    monkeypatch.setenv("CLOUDINARY_CLOUD_NAME", "demo")
+    monkeypatch.setenv("CLOUDINARY_API_KEY", "key123")
+    monkeypatch.setenv("CLOUDINARY_API_SECRET", "secret456")
+    destroyed = []
+
+    def fake_destroy(url):
+        destroyed.append(url)
+        return True
+
+    monkeypatch.setattr(server, "_destroy_cloudinary_asset", fake_destroy)
+    reg = await _register(client)
+    rid = reg["id"]
+
+    await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
+    await asyncio.sleep(0.05)
+    assert destroyed == []
+
+    # Submitting the same URL again must not delete the active screenshot.
+    await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
+    await asyncio.sleep(0.05)
+    assert destroyed == []
+
+    # Resubmitting after rejection replaces the proof and deletes the old image.
+    await client.post(f"/api/admin/payments/{rid}/reject", json={"reason": "Unclear"}, headers=ADMIN)
+    await client.post(
+        f"/api/registrations/{rid}/payment", json=payment_payload(screenshot_url=SCREENSHOT_URL_2)
+    )
+    await asyncio.sleep(0.05)
+    assert destroyed == [SCREENSHOT_URL]
+
+    # Admin manual screenshot replacement deletes the previous image.
+    recorded = await client.post(
+        f"/api/admin/payments/{rid}/record-screenshot",
+        json=payment_payload(screenshot_url=SCREENSHOT_URL_3),
+        headers=ADMIN,
+    )
+    assert recorded.status_code == 200
+    await asyncio.sleep(0.05)
+    assert destroyed == [SCREENSHOT_URL, SCREENSHOT_URL_2]
+
+    # Deleting the registration deletes its current screenshot.
+    assert (await client.delete(f"/api/registrations/{rid}", headers=ADMIN)).status_code == 200
+    await asyncio.sleep(0.05)
+    assert destroyed == [SCREENSHOT_URL, SCREENSHOT_URL_2, SCREENSHOT_URL_3]
+
+
+async def test_cloudinary_cleanup_failure_does_not_block_registration_delete(client, monkeypatch):
+    def failing_destroy(url):
+        raise RuntimeError("Cloudinary unavailable")
+
+    monkeypatch.setattr(server, "_destroy_cloudinary_asset", failing_destroy)
+    reg = await _register(client)
+    rid = reg["id"]
+    await client.post(f"/api/registrations/{rid}/payment", json=payment_payload())
+    deleted = await client.delete(f"/api/registrations/{rid}", headers=ADMIN)
+    assert deleted.status_code == 200
+    status = await client.post("/api/status/lookup", json={
+        "email": "delegate1@example.com", "registration_id": rid,
+    })
+    assert status.status_code == 404
 
 
 # ---------- allotment capacity ----------
