@@ -1,5 +1,10 @@
-// Compress payment screenshots in the browser before sending them to the backend.
-// Keeps uploads small for MongoDB storage while preserving readable UPI details.
+import axios from "axios";
+
+const CLOUD = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME;
+const PRESET = process.env.REACT_APP_CLOUDINARY_UPLOAD_PRESET;
+
+export const isScreenshotUploadConfigured = Boolean(CLOUD && PRESET);
+
 const MAX_SOURCE_BYTES = 10 * 1024 * 1024;
 const MAX_DATA_URL_LENGTH = 1_900_000;
 const MAX_EDGE = 1800;
@@ -63,4 +68,31 @@ export async function preparePaymentScreenshot(file) {
     scale *= 0.8;
   }
   throw new Error("Could not prepare this image. Please try another screenshot.");
+}
+
+export async function uploadPaymentScreenshot(file, filename = "KVAMUN-payment-screenshot.jpg") {
+  if (!isScreenshotUploadConfigured) {
+    const error = new Error("Payment screenshot upload is not configured.");
+    error.code = "UPLOAD_NOT_CONFIGURED";
+    throw error;
+  }
+  const dataUrl = await preparePaymentScreenshot(file);
+  const blob = await (await fetch(dataUrl)).blob();
+  const form = new FormData();
+  form.append("file", blob, filename);
+  form.append("upload_preset", PRESET);
+  let data;
+  try {
+    ({ data } = await axios.post(`https://api.cloudinary.com/v1_1/${CLOUD}/image/upload`, form));
+  } catch {
+    const error = new Error("Screenshot upload failed. Please check your connection and try again.");
+    error.code = "UPLOAD_FAILED";
+    throw error;
+  }
+  if (!data?.secure_url || !String(data.secure_url).startsWith("https://")) {
+    const error = new Error("Screenshot upload failed. Please try again.");
+    error.code = "UPLOAD_FAILED";
+    throw error;
+  }
+  return data.secure_url;
 }

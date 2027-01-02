@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { API } from "@/lib/site";
 import { useTimedMessage } from "@/lib/useTimedMessage";
-import { preparePaymentScreenshot } from "@/lib/paymentScreenshot";
+import { uploadPaymentScreenshot } from "@/lib/paymentScreenshot";
 import DiscountCodes from "@/pages/DiscountCodes";
 import FeePhaseSettings from "@/pages/FeePhaseSettings";
 
@@ -498,10 +498,13 @@ export default function Admin() {
     setPfError("");
     setPfNotice("");
     try {
-      const screenshotData = await preparePaymentScreenshot(file);
+      const screenshotUrl = await uploadPaymentScreenshot(
+        file,
+        `KVAMUN-${regId}-payment-screenshot.jpg`
+      );
       await axios.post(
         `${API}/admin/payments/${regId}/record-screenshot`,
-        { screenshot_data: screenshotData },
+        { screenshot_url: screenshotUrl },
         { headers: { "x-admin-key": key } }
       );
       flash("Payment screenshot added — payment marked verified.");
@@ -519,14 +522,25 @@ export default function Admin() {
   };
 
   const downloadPaymentScreenshot = async (r) => {
+    const url = r.payment_screenshot_url;
     try {
-      const res = await fetch(r.payment_screenshot_url);
+      const res = await fetch(url);
       if (!res.ok) throw new Error("download failed");
       const blob = await res.blob();
       const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
       saveBlob(blob, `KVAMUN-${r.id}-payment-screenshot.${ext}`);
     } catch {
-      window.open(r.payment_screenshot_url, "_blank", "noopener,noreferrer");
+      // Cloudinary attachment flag forces a download even when cross-origin fetch is blocked.
+      let fallback = url;
+      try {
+        const parsed = new URL(url);
+        if (parsed.hostname === "res.cloudinary.com" && parsed.pathname.includes("/image/upload/")) {
+          fallback = url.replace("/image/upload/", "/image/upload/fl_attachment/");
+        }
+      } catch {
+        // Keep the original URL if it cannot be parsed.
+      }
+      window.open(fallback, "_blank", "noopener,noreferrer");
     }
   };
 

@@ -7,7 +7,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { QRCodeSVG } from "qrcode.react";
 import { API, useSiteConfig } from "@/lib/site";
-import { preparePaymentScreenshot } from "@/lib/paymentScreenshot";
+import { isScreenshotUploadConfigured, uploadPaymentScreenshot } from "@/lib/paymentScreenshot";
 
 const copy = (text, msg) =>
   navigator.clipboard?.writeText(text).then(() => toast.success(msg)).catch(() => toast.error("Copy failed"));
@@ -37,17 +37,19 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
       `&am=${amount}&cu=INR&tn=${encodeURIComponent(`KVAMUN2027 ${reg.id}`)}`
     : "";
 
+  const uploadReady = isScreenshotUploadConfigured;
+
   const chooseScreenshot = async (file) => {
     if (!file) return;
     setProcessing(true);
     setShotError("");
     try {
-      const dataUrl = await preparePaymentScreenshot(file);
-      setShot(dataUrl);
-      toast.success("Screenshot attached");
+      const url = await uploadPaymentScreenshot(file, `KVAMUN-${reg.id}-payment-screenshot.jpg`);
+      setShot(url);
+      toast.success("Screenshot uploaded");
     } catch (err) {
       setShot("");
-      const message = err?.message || "Could not prepare this screenshot. Please try again.";
+      const message = err?.message || "Could not upload this screenshot. Please try again.";
       setShotError(message);
       toast.error(message);
     } finally {
@@ -60,7 +62,7 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
     if (!shot) return toast.error("Please upload your payment screenshot to continue.");
     setSending(true);
     try {
-      await axios.post(`${API}/registrations/${reg.id}/payment`, { screenshot_data: shot });
+      await axios.post(`${API}/registrations/${reg.id}/payment`, { screenshot_url: shot });
       setStatus("pending_verification");
     } catch (err) {
       toast.error(errorMessage(err, "Could not submit. Please try again."));
@@ -160,6 +162,11 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
             <p className="text-xs text-[#4A4E69]">
               Upload a clear screenshot of the successful UPI payment showing the amount and transaction details.
             </p>
+            {!uploadReady && (
+              <p role="alert" data-testid="payment-screenshot-config-error" className="text-xs text-red-600">
+                Payment screenshot upload is temporarily unavailable. Please contact support.
+              </p>
+            )}
             {shot ? (
               <div className="rounded-lg border border-[#5E9E22]/40 bg-[#F4F9F9] p-3">
                 <img
@@ -170,17 +177,19 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
                 />
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#3F7014]">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Screenshot ready
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Screenshot uploaded
                   </span>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#1D9BD8]/40 bg-white px-3 py-1.5 text-xs font-medium text-[#0B6FA4] hover:bg-[#1D9BD8]/10">
-                    <Upload className="h-3.5 w-3.5" /> Change
+                  <label className={`inline-flex items-center gap-1 rounded-full border border-[#1D9BD8]/40 bg-white px-3 py-1.5 text-xs font-medium text-[#0B6FA4] hover:bg-[#1D9BD8]/10 ${
+                    processing || !uploadReady ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                  }`}>
+                    {processing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Change
                     <input
                       id="payment-screenshot"
                       data-testid="payment-screenshot-input"
                       type="file"
                       accept="image/*"
                       className="hidden"
-                      disabled={processing}
+                      disabled={processing || !uploadReady}
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         e.target.value = "";
@@ -200,10 +209,12 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
             ) : (
               <label
                 htmlFor="payment-screenshot"
-                className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors ${
+                className={`flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors ${
                   processing
                     ? "cursor-wait border-[#1D9BD8]/30 bg-[#F4F9F9] opacity-70"
-                    : "border-[#1D9BD8]/50 hover:bg-[#F4F9F9]"
+                    : !uploadReady
+                      ? "cursor-not-allowed border-[#E5E5E5] bg-[#F4F9F9] opacity-70"
+                      : "cursor-pointer border-[#1D9BD8]/50 hover:bg-[#F4F9F9]"
                 }`}
               >
                 {processing ? (
@@ -212,7 +223,11 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
                   <Upload className="h-5 w-5 text-[#1D9BD8]" />
                 )}
                 <span className="text-sm font-medium text-[#0B3D66]">
-                  {processing ? "Preparing screenshot..." : "Upload payment screenshot (required)"}
+                  {processing
+                    ? "Uploading screenshot..."
+                    : uploadReady
+                      ? "Upload payment screenshot (required)"
+                      : "Payment screenshot upload unavailable"}
                 </span>
                 <span className="text-xs text-[#4A4E69]">JPG, PNG or WebP &middot; max 10 MB</span>
                 <input
@@ -221,7 +236,7 @@ export const PaymentStep = ({ reg, submitLabel = "Submit payment" }) => {
                   type="file"
                   accept="image/*"
                   className="hidden"
-                  disabled={processing}
+                  disabled={processing || !uploadReady}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = "";

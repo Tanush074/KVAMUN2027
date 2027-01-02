@@ -1,6 +1,4 @@
 import asyncio
-import base64
-import binascii
 import hmac
 import secrets
 from contextlib import asynccontextmanager, suppress
@@ -188,10 +186,6 @@ INDEXES: dict[str, list[IndexModel]] = {
     "portfolios": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("committee", ASCENDING), ("name", ASCENDING)], name="committee_name"),
-    ],
-    "payment_proofs": [
-        IndexModel([("token", ASCENDING)], name="token_unique", unique=True),
-        IndexModel([("registration_id", ASCENDING)], name="registration_id"),
     ],
 }
 
@@ -1011,46 +1005,26 @@ def _send_templated_email(
         logging.getLogger(__name__).error("Email render/send failed (%s): %s", kind, exc)
 
 
-# Payment screenshots are compressed in the browser before upload and stored in
-# MongoDB, so no third-party storage account or frontend build variables are needed.
-MAX_SCREENSHOT_BYTES = 1_500_000
-_SCREENSHOT_DATA_URL_RE = re.compile(
-    r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$"
-)
-_SCREENSHOT_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-
-
-def _decode_screenshot_data(value: str) -> tuple[str, bytes]:
-    """Validate an image data URL and return (content_type, raw_bytes)."""
-    match = _SCREENSHOT_DATA_URL_RE.match((value or "").strip())
-    if not match:
-        raise ValueError("Payment screenshot is required (JPG, PNG or WebP image).")
-    content_type, encoded = match.groups()
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError):
-        raise ValueError("Invalid payment screenshot. Please upload the image again.")
-    if not raw or len(raw) > MAX_SCREENSHOT_BYTES:
-        raise ValueError("Payment screenshot is too large. Please upload an image under 1.5 MB.")
-    valid_signature = (
-        (content_type == "image/jpeg" and raw.startswith(b"\xff\xd8\xff"))
-        or (content_type == "image/png" and raw.startswith(b"\x89PNG\r\n\x1a\n"))
-        or (content_type == "image/webp" and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP")
-    )
-    if not valid_signature:
-        raise ValueError("Invalid payment screenshot. Please upload a JPG, PNG or WebP image.")
-    return content_type, raw
-
-
 class PaymentScreenshotProof(BaseModel):
-    """Payment proof uploaded as a base64 image data URL."""
-    screenshot_data: str = Field(min_length=32, max_length=2_200_000)
+    """Cloudinary HTTPS URL for the mandatory payment screenshot."""
+    screenshot_url: str = Field(min_length=8, max_length=500)
 
-    @field_validator("screenshot_data")
+    @field_validator("screenshot_url")
     @classmethod
-    def _validate_screenshot(cls, value: str) -> str:
-        _decode_screenshot_data(value)
-        return value.strip()
+    def _cloudinary_https_only(cls, value: str) -> str:
+        """Screenshots are uploaded to Cloudinary; only secure Cloudinary links are accepted."""
+        value = (value or "").strip()
+        if not value:
+            raise ValueError("Payment screenshot is required.")
+        parsed = urlparse(value)
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != "res.cloudinary.com"
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("screenshot_url must be a secure Cloudinary link")
+        return value
 
 
 class PaymentSubmit(PaymentScreenshotProof):
@@ -1076,68 +1050,21 @@ class EmailResendRequest(BaseModel):
     type: str
 
 
-def _public_api_base(request: Request) -> str:
-    """Public API origin used for links stored on registrations (admin, Excel, status)."""
-    configured = _env("PUBLIC_API_URL").rstrip("/")
-    if configured:
-        return configured
-    render_url = _env("RENDER_EXTERNAL_URL").rstrip("/")
-    if render_url:
-        return render_url
-    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
-    host = (
-        request.headers.get("x-forwarded-host")
-        or request.headers.get("host")
-        or request.url.netloc
-    ).split(",")[0].strip()
-    return f"{proto}://{host}"
-
-
-def _proof_token_from_url(url: Optional[str]) -> Optional[str]:
-    if not isinstance(url, str) or "/api/payment-proofs/" not in url:
-        return None
-    token = url.split("/api/payment-proofs/", 1)[1].split("?", 1)[0].strip("/")
-    return token or None
-
-
-async def _delete_proof_for_url(url: Optional[str]) -> None:
-    token = _proof_token_from_url(url)
-    if token:
-        await db.payment_proofs.delete_one({"token": token})
-
-
-async def _store_screenshot_proof(reg_id: str, screenshot_data: str, request: Request) -> str:
-    content_type, raw = _decode_screenshot_data(screenshot_data)
-    token = secrets.token_urlsafe(32)
-    now = datetime.now(timezone.utc)
-    await db.payment_proofs.insert_one({
-        "token": token,
-        "registration_id": reg_id,
-        "content_type": content_type,
-        "data": raw,
-        "created_at": now.isoformat(),
-    })
-    return f"{_public_api_base(request)}/api/payment-proofs/{token}"
-
-
 @api_router.post("/registrations/{reg_id}/payment")
-async def submit_payment(reg_id: str, input: PaymentSubmit, request: Request):
-    """Delegate submits mandatory payment screenshot. Sets pending_verification."""
+async def submit_payment(reg_id: str, input: PaymentSubmit):
+    """Delegate submits mandatory payment screenshot URL. Sets pending_verification."""
     reg = await db.registrations.find_one({"id": reg_id}, {"_id": 0})
     if not reg:
         raise HTTPException(status_code=404, detail="Registration not found")
     if reg.get("payment_status") in ("verified", "paid"):
         raise HTTPException(status_code=400, detail="Payment already verified")
     now = datetime.now(timezone.utc)
-    old_url = reg.get("payment_screenshot_url")
-    screenshot_url = await _store_screenshot_proof(reg_id, input.screenshot_data, request)
-    await _store_payment_proof(reg_id, screenshot_url, now)
-    await _delete_proof_for_url(old_url)
+    await _store_payment_proof(reg_id, input.screenshot_url, now)
     # No email is sent on payment submission (only the two automatic emails are used).
     return {
         "status": "success",
         "message": "Payment submitted for verification. We'll review within 24 hours.",
-        "screenshot_url": screenshot_url,
+        "screenshot_url": input.screenshot_url,
     }
 
 
@@ -1152,24 +1079,6 @@ async def _store_payment_proof(reg_id: str, screenshot_url: str, now: datetime) 
             "fully_registered": False,
         }},
     )
-
-
-@api_router.get("/payment-proofs/{token}")
-async def get_payment_proof(token: str, download: bool = Query(False)):
-    """Serve a payment screenshot by its unguessable token (inline preview or download)."""
-    proof = await db.payment_proofs.find_one({"token": token})
-    if not proof:
-        raise HTTPException(status_code=404, detail="Payment screenshot not found")
-    content_type = proof.get("content_type") or "image/jpeg"
-    ext = _SCREENSHOT_TYPES.get(content_type, "jpg")
-    reg_id = re.sub(r"[^A-Za-z0-9_-]", "", str(proof.get("registration_id") or "payment"))
-    disposition = "attachment" if download else "inline"
-    headers = {
-        "Content-Disposition": f'{disposition}; filename="KVAMUN-{reg_id}-payment-screenshot.{ext}"',
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-    }
-    return Response(content=proof.get("data") or b"", media_type=content_type, headers=headers)
 
 
 @api_router.get("/admin/payments")
@@ -1235,11 +1144,9 @@ async def admin_record_manual_screenshot(reg_id: str, input: PaymentManualScreen
     if reg.get("payment_status") == "verified":
         raise HTTPException(status_code=400, detail="Payment already verified")
     now = datetime.now(timezone.utc)
-    old_url = reg.get("payment_screenshot_url")
-    screenshot_url = await _store_screenshot_proof(reg_id, input.screenshot_data, request)
     update_fields = {
         "payment_status": "verified",
-        "payment_screenshot_url": screenshot_url,
+        "payment_screenshot_url": input.screenshot_url,
         "payment_submitted_at": now.isoformat(),
         "verified_at": now.isoformat(),
         "verified_by": "admin",
@@ -1247,12 +1154,11 @@ async def admin_record_manual_screenshot(reg_id: str, input: PaymentManualScreen
         "fully_registered": reg.get("allotment_status") == "allotted",
     }
     await db.registrations.update_one({"id": reg_id}, {"$set": update_fields})
-    await _delete_proof_for_url(old_url)
     # No email is sent on manual payment verification (only the two automatic emails are used).
     return {
         "status": "success",
         "message": f"Payment screenshot added and payment for {reg_id} marked verified.",
-        "screenshot_url": screenshot_url,
+        "screenshot_url": input.screenshot_url,
     }
 
 
@@ -2026,7 +1932,6 @@ async def delete_registration(registration_id: str, request: Request):
     result = await db.registrations.delete_one({"id": registration_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Registration not found")
-    await db.payment_proofs.delete_many({"registration_id": registration_id})
     return {"deleted": True, "id": registration_id}
 
 

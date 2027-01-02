@@ -2,9 +2,10 @@
 
 React website + FastAPI backend + MongoDB. Delegates register, pay by UPI (QR), upload a mandatory
 payment screenshot, an admin verifies the payment and allots a portfolio, and the delegate gets emails.
-Screenshots are compressed in the browser and stored in MongoDB (no third-party upload account needed);
-admins can view and download them from the Payments tab. Pages: `/` landing + registration,
-`/kva` KVA students, `/matrix` live portfolio matrix, `/status` delegate status, `/admin` admin panel.
+Screenshots are compressed in the browser and uploaded directly to Cloudinary (free plan); admins can
+view and download them from the Payments tab. Existing registrations and legacy UTR values are kept
+untouched. Pages: `/` landing + registration, `/kva` KVA students, `/matrix` live portfolio matrix,
+`/status` delegate status, `/admin` admin panel.
 
 ## Run it locally
 Needs Python 3.12, Node 20+, and MongoDB (local `mongod`, or a free Atlas cluster).
@@ -16,6 +17,11 @@ cd ../backend && uvicorn server:app --port 8000      # site + API at http://loca
 ```
 Developing the frontend with hot reload: keep the backend running, then `cd frontend && npm start`
 (http://localhost:3000; `/api` is forwarded to port 8000 automatically).
+
+Payment screenshots use Cloudinary: set `REACT_APP_CLOUDINARY_CLOUD_NAME` and
+`REACT_APP_CLOUDINARY_UPLOAD_PRESET` in `frontend/.env` for local development and in the Render
+Static Site environment for production. The preset must be an **unsigned** upload preset restricted
+to images. These are frontend build-time variables, so rebuild/redeploy the static site after changing them.
 
 ## Changing things later — no code edits, no rebuild
 Edit `backend/.env` and restart the backend (`.env.example` explains every line):
@@ -64,7 +70,7 @@ On Render static hosting, keep these **Rewrite** rules in the Dashboard (above t
 
 ## Going live checklist
 `ADMIN_KEY` 16+ random chars · `KVA_ACCESS_CODE` set · `CORS_ORIGINS` = your site URL · `SITE_URL` = your public
-URL · `DB_NAME` = the real one · email configured and tested (SMTP App Password or Brevo API key) · Atlas network access allows your server
+URL · `DB_NAME` = the real one · email configured and tested (SMTP App Password or Brevo API key) · Atlas network access allows your server · Render Static Site has `REACT_APP_CLOUDINARY_CLOUD_NAME` and `REACT_APP_CLOUDINARY_UPLOAD_PRESET` set (unsigned image preset)
 · back up the database before the event (Admin → Download Excel gives a full multi-sheet workbook:
 Summary, Registrations, Allotments & Attendance, and Campus Ambassadors; CSV export is also available).
 The server prints warnings at startup for anything above that is missing.
